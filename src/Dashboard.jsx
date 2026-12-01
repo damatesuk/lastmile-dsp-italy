@@ -1244,6 +1244,7 @@ const FLOW_WEEKS = {
 const SC_GOALS = {  // objetivos mensuales (clave "YYYY-MM"); DNR = PDNR + FDNR
   "2026-09": { ftdc: 0.10, ftfdf: 1.30, late: 2.05, ftpdf: 0.45, dnr: 0.50 },
   "2026-10": { ftdc: 0.10, ftfdf: 1.30, late: 2.05, ftpdf: 0.45, dnr: 0.45 },  // DSP Inspector de Amazon, revisión WK41 (13/10/2026)
+  "2026-11": { ftdc: 0.10, ftfdf: 1.15, late: 1.50, ftpdf: 0.40, dnr: 0.45 },  // DSP Inspector de Amazon, revisión WK48 (01/12/2026)
 };
 const SC_ANNUAL = { ftdc: 0.10, ftfdf: 1.20, late: 1.50, ftpdf: 0.30, dnr: 0.40 };  // respaldo: objetivos 2026
 const SC_METRICS = [  // orden de las tarjetas y del radar
