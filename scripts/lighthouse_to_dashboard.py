@@ -133,6 +133,11 @@ def main():
     for w, o in net_orders.items():
         if o and w in network:
             network[w]["pondFP"] = round(100 * net_pond[w]["FP"] / o, 2); network[w]["pondPP"] = round(100 * net_pond[w]["PP"] / o, 2)
+    # Semanas con filas a nivel de pedido en este export: el export es la instantánea más reciente de esas semanas, así que
+    # las tablas por estación, las filas de conductores y FLOW_WEEKS se vuelven a cargar enteras para ellas (antes sólo se
+    # recargaban las semanas «refresh» y un conductor cuyos eventos cambiaban de atribución conservaba el recuento antiguo:
+    # W37/W38 de 2026 quedaron con 48/25 eventos NCC en conductores frente a 46/24 en la pivot por estación).
+    order_keys = {wkey(*w) for w in weeks}
     weeks = sorted(weeks | set(w for _, w in depot))
     print(f"Semanas en los datos: {[wkey(*w) for w in weeks]}")
     data_through = max((r["delivery_date"][:10] for r in rows), default=None)  # última fecha con datos (pestaña Scorecard: semana parcial)
@@ -190,7 +195,7 @@ def main():
         m = re.search(r'const %s = (\{.*?\});' % name, src)
         cur = json.loads(m.group(1))
         for stn in cur:
-            for k in refresh_keys: cur[stn][k] = 0
+            for k in refresh_keys | order_keys: cur[stn][k] = 0
         for stn, wks in newdata.items():
             cur.setdefault(stn, {})
             for wk, v in wks.items(): cur[stn][wk] = v
@@ -215,7 +220,7 @@ def main():
     m = re.search(r'const NCC_DRIVERS = \[\n(.*?)\n\];', src, re.S)
     ncc_list = js_obj_to_json("[" + m.group(1) + "]"); ncc_list = [d for d in ncc_list if d]
     for d in ncc_list:
-        for k in refresh_keys: d["w"].pop(k, None)
+        for k in refresh_keys | order_keys: d["w"].pop(k, None)
         d["total"] = sum(d["w"].values())
     by_name = {d["name"]: d for d in ncc_list}
     new_weeks = [wkey(*w) for w in weeks]
@@ -248,7 +253,7 @@ def main():
         d.setdefault("wg", {})
         # se quitan: semanas recalculadas y semanas del export sin detalle gt15 (wg) — se vuelven a cargar con detalle
         for k in list(d["w"].keys()):
-            if k in refresh_keys or (k in export_keys and k not in d["wg"]):
+            if k in refresh_keys or k in order_keys or (k in export_keys and k not in d["wg"]):
                 t_old = d["w"].pop(k); g_old = d["wg"].pop(k, None)
                 if g_old is None: g_old = round(t_old * (d["g"] / d["t"])) if d["t"] else 0  # estimación para semanas antiguas
                 d["g"] = max(0, d["g"] - g_old); d["l"] = max(0, d["l"] - (t_old - g_old)); d["t"] = d["l"] + d["g"]
@@ -327,7 +332,7 @@ def main():
             line = line.strip().rstrip(",")
             if not line: continue
             k, _, v = line.partition(":"); flow_weeks[json.loads(k)] = json.loads(v)
-    for k in refresh_keys: flow_weeks.pop(k, None)
+    for k in refresh_keys | order_keys: flow_weeks.pop(k, None)
     aidx = {a: i for i, a in enumerate(flow_attr)}; tidx = {t: i for i, t in enumerate(flow_tid)}
     def idx(table, index, val):
         if val not in index: index[val] = len(table); table.append(val)
