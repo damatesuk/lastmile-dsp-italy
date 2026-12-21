@@ -89,7 +89,7 @@ python3 scripts/lighthouse_to_dashboard.py "$LATEST" --jsx src/Dashboard.jsx || 
 
 # ── 3. build (antes de tocar git: un JSX roto se restaura y no llega a main) ──
 rm -f .git/HEAD.lock .git/index.lock .git/objects/maintenance.lock 2>/dev/null; find .git/objects -name 'tmp_obj_*' -delete 2>/dev/null
-git add src/Dashboard.jsx >/dev/null 2>&1
+git add src/Dashboard.jsx data/windows >/dev/null 2>&1
 CHANGED=0
 if ! git diff --cached --quiet || [ "$FORCE" = 1 ]; then
   [ -d node_modules ] || { echo "── npm install"; npm install --no-audit --no-fund --silent || fail "npm install"; }

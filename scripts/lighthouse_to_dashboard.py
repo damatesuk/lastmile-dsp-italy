@@ -28,6 +28,7 @@ Convenciones:
   * Sólo se añaden semanas que aún no existen en el JSX (idempotente).
 """
 import csv, json, re, sys, glob, os, datetime as dt, argparse
+from pathlib import Path
 from collections import defaultdict, OrderedDict
 
 W1_2026 = dt.date(2025, 12, 28)
@@ -369,6 +370,77 @@ def main():
     else:
         src = src.replace("function getStatusConfig(d) {", new_block + "\nfunction getStatusConfig(d) {", 1)
     print(f"FLOW_WEEKS: +{added} semanas (total {len(keep)}, {len(flow_attr)} atribuciones, {len(flow_tid)} TIDs)")
+
+    # 3k. VENTANAS DE RUTA — hoja «RFC - Deep Dive» (estación × día × hora de ventana) + «Summary by DA» (conductor × día)
+    #     + ventana de cada pedido con retraso (Order Level View). Los dos exports sólo traen los últimos ~8 / ~13 días, así que
+    #     se acumulan en data/windows/ (upsert por clave; la fila más reciente gana; carpeta versionada) y las constantes se regeneran enteras.
+    WIN_KEEP_DAYS = 84
+    store = Path(a.folder).resolve().parent.parent / "windows"; store.mkdir(parents=True, exist_ok=True)  # data/windows/ (versionado: data/lighthouse/ está en .gitignore)
+    def upsert_store(pattern, store_file, key_fields):
+        cur = {}
+        if (store / store_file).exists():
+            for r in read(store / store_file): cur[tuple(r[k] for k in key_fields)] = r
+        files = sorted(glob.glob(os.path.join(a.folder, pattern)))
+        for f in files:
+            for r in read(f): cur[tuple(r[k] for k in key_fields)] = r
+        if cur:
+            rows_ = list(cur.values()); cols = list(rows_[0].keys())
+            with open(store / store_file, "w", newline="", encoding="utf-8") as fh:
+                w = csv.DictWriter(fh, fieldnames=cols); w.writeheader(); w.writerows(rows_)
+        return list(cur.values()), len(files)
+    rfc_rows, n_rfc = upsert_store("rfc_windows_*.csv", "rfc_windows.csv", ("Station Code", "Route Start Date", "Time Window Start"))
+    da_rows, n_da = upsert_store("da_summary_*.csv", "da_summary.csv", ("transporter_id", "delivery_date"))
+    if rfc_rows or da_rows:
+        ival = lambda v: int(float(v)) if v not in ("", None, "null") else 0
+        day_of = lambda v: v[:10]
+        # ventana de cada pedido con retraso (Order Level View)
+        late_win = defaultdict(lambda: [0, 0, 0])  # (día, estación, hora) -> [late, gt15, pickup delay]
+        da_win = defaultdict(lambda: [0, 0])       # (tid, día, hora) -> [late, gt15]
+        for r in rows:
+            if r["ior_defect"] not in ("class_late", "class_late_gt15"): continue
+            ws = r.get("delivery_window_start_datetime", "")
+            if len(ws) < 13: continue
+            d, h = ws[:10], str(int(ws[11:13]))
+            k = late_win[(d, r["delivery_station_code"], h)]; k[0] += 1
+            if r["ior_defect"] == "class_late_gt15": k[1] += 1
+            if r["ior_attribution"] == "Pickup Delay": k[2] += 1
+            kk = da_win[(r["transporter_id"], d, h)]; kk[0] += 1
+            if r["ior_defect"] == "class_late_gt15": kk[1] += 1
+        all_days = sorted({day_of(r["Route Start Date"]) for r in rfc_rows} | {day_of(r["delivery_date"]) for r in da_rows} | {d for d, _, _ in late_win})
+        last_day = all_days[-1] if all_days else data_through
+        min_day = (dt.date.fromisoformat(last_day) - dt.timedelta(days=WIN_KEEP_DAYS - 1)).isoformat()
+        win_days = defaultdict(lambda: defaultdict(dict))
+        for r in rfc_rows:
+            d = day_of(r["Route Start Date"])
+            if d < min_day: continue
+            win_days[d][r["Station Code"]][str(ival(r["Time Window Start"]))] = [ival(r["LMDP Routes"]), ival(r["SUI Accepted"]), ival(r["Executed Routes"]), 0, 0, 0]
+        for (d, stn, h), (l, g, pd_) in late_win.items():
+            if d < min_day: continue
+            cell = win_days[d][stn].setdefault(h, [None, None, None, 0, 0, 0]); cell[3] = l; cell[4] = g; cell[5] = pd_
+        hours = sorted({int(h) for d in win_days.values() for stn in d.values() for h in stn})
+        da_days = defaultdict(dict)
+        for r in da_rows:
+            d = day_of(r["delivery_date"])
+            if d < min_day: continue
+            da_days[r["transporter_id"]][d] = [ival(r["total_orders"]), ival(r["total_blocks"]), ival(r["total_late_15"]), ival(r["total_ftfdf"]), ival(r["total_ftpdf"]), ival(r["total_ftdc"]), ival(r["total_pdnr"]), ival(r["total_fdnr"]), ival(r["total_item_missing"]), ival(r["total_item_qual"]), r["station_code"]]
+        da_win_out = defaultdict(lambda: defaultdict(dict))
+        for (tid, d, h), v in da_win.items():
+            if d >= min_day: da_win_out[tid][d][h] = v
+        js = lambda o: json.dumps(o, separators=(",", ":"), ensure_ascii=False)
+        new_block = ("// ─── VENTANAS DE RUTA — generado por scripts/lighthouse_to_dashboard.py (no editar a mano) ──\n"
+                     "// WIN_DAYS[día][estación][hora] = [rutas LMDP, aceptadas SUI, ejecutadas, pedidos con retraso, retraso +15, de ellos «Pickup Delay»]\n"
+                     "//   (rutas: hoja RFC - Deep Dive, acumulada desde el 13/12/2026; retrasos: Order Level View por delivery_window_start)\n"
+                     "// DA_DAYS[tid][día] = [pedidos, bloques, late+15, ftfdf, ftpdf, ftdc, pdnr, fdnr, missing, damaged, estación] (hoja DA Level View › Summary by DA)\n"
+                     "// DA_WIN[tid][día][hora] = [pedidos con retraso, retraso +15] (Order Level View)\n"
+                     f"const WIN_HOURS = {js(hours)};\n"
+                     f"const WIN_DAYS = {js({d: dict(v) for d, v in sorted(win_days.items())})};\n"
+                     f"const DA_DAYS = {js({t: dict(sorted(v.items())) for t, v in sorted(da_days.items())})};\n"
+                     f"const DA_WIN = {js({t: {d: dict(v) for d, v in sorted(dd.items())} for t, dd in sorted(da_win_out.items())})};\n")
+        m_win = re.search(r"// ─── VENTANAS DE RUTA — generado.*?\nconst DA_WIN = .*?;\n", src, re.S)
+        if m_win: src = src[:m_win.start()] + new_block + src[m_win.end():]
+        else: src = src.replace("function getStatusConfig(d) {", new_block + "\nfunction getStatusConfig(d) {", 1)
+        print(f"VENTANAS: RFC {len(rfc_rows)} filas ({n_rfc} ficheros nuevos), DA {len(da_rows)} filas ({n_da} nuevos); días {min_day} → {last_day}; horas {hours}; "
+              f"WIN_DAYS {sum(len(v) for v in win_days.values())} estación-días, DA_DAYS {sum(len(v) for v in da_days.values())} conductor-días, DA_WIN {sum(len(x) for v in da_win_out.values() for x in v.values())} celdas")
 
     # 3j. DAILY — métricas diarias por estación y red (pestaña PIP Tracker); opcional
     daily_files = sorted(glob.glob(os.path.join(a.folder, "quality_metrics_daily_*.csv")))

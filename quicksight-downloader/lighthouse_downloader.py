@@ -10,6 +10,8 @@ Exporta 4 CSV en  downloads/lighthouse/<YYYY-MM-DD>/ :
   quality_metrics_network_<rango>.csv      misma pivot con Show By = 5. By DSP Company (red LSRL)
   business_metrics_by_station_<rango>.csv  pivot Business Metrics (Orders / Routes) por estación
   order_level_defects_<rango>.csv          tabla "Order Level Data" (una fila por defecto de pedido)
+  rfc_windows_<fecha>.csv                  hoja "RFC - Deep Dive": rutas por estación × día × ventana horaria (últimos ~8 días)
+  da_summary_<fecha>.csv                   hoja "DA Level View" › Summary by DA: pedidos, bloques y defectos por conductor y día (~13 días)
 
 Uso:
   python3 lighthouse_downloader.py                 # últimas 12 semanas, con navegador visible
@@ -439,7 +441,7 @@ def main():
     ap.add_argument("--to", dest="date_to", help="YYYY-MM-DD (por defecto hoy)")
     ap.add_argument("--out", default=str(REPO / "data" / "lighthouse"), help="carpeta de salida")
     ap.add_argument("--headless", action="store_true")
-    ap.add_argument("--steps", default="setup,network,orders,daily",
+    ap.add_argument("--steps", default="setup,network,orders,daily,windows",
                     help="fases a ejecutar (setup = métricas por estación, network = métricas red, orders = pedidos, daily = métricas diarias últimas 5 semanas); por defecto todas")
     ap.add_argument("--daily-weeks", type=int, default=5, help="semanas (incluida la actual) que cubre la exportación diaria (por defecto 5)")
     ap.add_argument("--merge", action="store_true", help="ejecuta scripts/lighthouse_to_dashboard.py al terminar")
@@ -522,6 +524,18 @@ def main():
             export_visual(page, r"Business Metrics", "Routes (% Change PoP)", out_dir / f"business_metrics_network_daily_{drng}.csv")
             export_visual(page, r"Metric by Show By", "Sub Category", out_dir / f"quality_metrics_network_daily_{drng}.csv")
             select_combo(page, "Show By", "4. By Station Code"); select_combo(page, "Time Granularity", "2. Weekly")  # dejamos la vista semanal
+          if "windows" in steps:
+            # ── Hoja «RFC - Deep Dive»: ventanas de ruta (estación × día × hora de inicio de ventana: rutas LMDP / aceptadas / ejecutadas)
+            #    y hoja «DA Level View»: resumen por conductor y día (pedidos, bloques, defectos). Ambas sin control de fecha: el export
+            #    trae los últimos ~8 / ~13 días; scripts/lighthouse_to_dashboard.py los acumula en data/lighthouse/windows/.
+            open_sheet(page, "RFC - Deep Dive")
+            expand_controls(page)
+            log_controls(page, expect_all=("country equals", "station_code equals", "provider_company_name equals", "business_type equals", "Compliant", "Route Length equals", "Time Window Start equals"))
+            export_visual(page, r"Route Fulfilment Compliance - Deep Dive", "Route Fulfilment Compliance - Deep Dive", out_dir / f"rfc_windows_{today:%Y%m%d}.csv")
+            open_sheet(page, "DA Level View")
+            expand_controls(page)
+            log_controls(page, expect_all=("region_id equals", "provider_company_short_code equals", "station_code equals"))
+            export_visual(page, r"Summary by DA", "Summary by DA", out_dir / f"da_summary_{today:%Y%m%d}.csv")
 
         except Exception:
           dump_debug(page, "fail"); raise
