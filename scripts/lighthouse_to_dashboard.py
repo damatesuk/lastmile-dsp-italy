@@ -427,11 +427,19 @@ def main():
         for (tid, d, h), v in da_win.items():
             if d >= min_day: da_win_out[tid][d][h] = v
         js = lambda o: json.dumps(o, separators=(",", ":"), ensure_ascii=False)
+        # cobertura de cada feed: [primer día, último día] — el dashboard distingue «cero medido» (día dentro del feed de pedidos sin retrasos) de «pendiente» (día posterior)
+        rfc_days_all = sorted(d for d in {day_of(r["Route Start Date"]) for r in rfc_rows} if d >= min_day)
+        da_days_all = sorted(d for d in {day_of(r["delivery_date"]) for r in da_rows} if d >= min_day)
+        order_days = sorted(d for d in {r["delivery_date"][:10] for r in rows} if d >= min_day)
+        coverage = {"rfc": [rfc_days_all[0], rfc_days_all[-1]] if rfc_days_all else None, "late": [order_days[0], order_days[-1]] if order_days else None, "da": [da_days_all[0], da_days_all[-1]] if da_days_all else None}
+        coverage = {k: v for k, v in coverage.items() if v}
         new_block = ("// ─── VENTANAS DE RUTA — generado por scripts/lighthouse_to_dashboard.py (no editar a mano) ──\n"
                      "// WIN_DAYS[día][estación][hora] = [rutas LMDP, aceptadas SUI, ejecutadas, pedidos con retraso, retraso +15, de ellos «Pickup Delay»]\n"
                      "//   (rutas: hoja RFC - Deep Dive, acumulada desde el 13/12/2026; retrasos: Order Level View por delivery_window_start)\n"
                      "// DA_DAYS[tid][día] = [pedidos, bloques, late+15, ftfdf, ftpdf, ftdc, pdnr, fdnr, missing, damaged, estación] (hoja DA Level View › Summary by DA)\n"
                      "// DA_WIN[tid][día][hora] = [pedidos con retraso, retraso +15] (Order Level View)\n"
+                     "// WIN_COVERAGE = fechas [primera, última] cubiertas por cada feed: rfc (RFC Deep Dive), late (Order Level View: un día sin retrasos dentro del rango es un cero medido; después = pendiente), da (Summary by DA)\n"
+                     f"const WIN_COVERAGE = {js(coverage)};\n"
                      f"const WIN_HOURS = {js(hours)};\n"
                      f"const WIN_DAYS = {js({d: dict(v) for d, v in sorted(win_days.items())})};\n"
                      f"const DA_DAYS = {js({t: dict(sorted(v.items())) for t, v in sorted(da_days.items())})};\n"
@@ -440,7 +448,7 @@ def main():
         if m_win: src = src[:m_win.start()] + new_block + src[m_win.end():]
         else: src = src.replace("function getStatusConfig(d) {", new_block + "\nfunction getStatusConfig(d) {", 1)
         print(f"VENTANAS: RFC {len(rfc_rows)} filas ({n_rfc} ficheros nuevos), DA {len(da_rows)} filas ({n_da} nuevos); días {min_day} → {last_day}; horas {hours}; "
-              f"WIN_DAYS {sum(len(v) for v in win_days.values())} estación-días, DA_DAYS {sum(len(v) for v in da_days.values())} conductor-días, DA_WIN {sum(len(x) for v in da_win_out.values() for x in v.values())} celdas")
+              f"WIN_DAYS {sum(len(v) for v in win_days.values())} estación-días, DA_DAYS {sum(len(v) for v in da_days.values())} conductor-días, DA_WIN {sum(len(x) for v in da_win_out.values() for x in v.values())} celdas; cobertura {coverage}")
 
     # 3j. DAILY — métricas diarias por estación y red (pestaña PIP Tracker); opcional
     daily_files = sorted(glob.glob(os.path.join(a.folder, "quality_metrics_daily_*.csv")))

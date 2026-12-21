@@ -1,0 +1,206 @@
+{
+ "c1_uit4_w46_w50": {
+  "header-range": "W46\u2013W50 / 2026 \u00b7 5 periods",
+  "scope-summary": "2026 \u00b7 1/5 stations \u00b7 5 periods",
+  "sc-week": "WK50WK49WK48WK47WK46",
+  "sc-orders": "2,831",
+  "sc-late": "8.97%",
+  "sc-ftfdf": "4.95%",
+  "sc-ftdc": "2.19%",
+  "sc-ftpdf": "1.17%",
+  "sc-dnr": "1.76%",
+  "sc-rca-total": "Orders with this defect in the week: 62",
+  "sc-routes": "606",
+  "sc-rfc": "100.00%",
+  "sc-latePk": "49.34%",
+  "sc-latePkFW": "22.98%",
+  "scWeekOptions": [
+   "2026-W50",
+   "2026-W49",
+   "2026-W48",
+   "2026-W47",
+   "2026-W46"
+  ],
+  "title": "Last Mile | UIT4 \u00b7 2026"
+ },
+ "c1b_uit4_pick_w50": {
+  "sc-week": "WK51 (partial)WK50WK49WK48WK47WK46WK45WK44WK43WK42WK41WK40WK39WK38WK37WK36WK35WK34WK33WK32WK31WK30WK29WK28WK27WK7WK6WK5WK4WK3WK2WK1",
+  "sc-orders": "2,831",
+  "sc-late": "8.97%"
+ },
+ "c1b_switch_uit7": {
+  "sc-week": "WK5WK4WK3WK2WK1",
+  "sc-orders": "\u2014",
+  "sc-late": "4.46%",
+  "sc-empty": null,
+  "scWeekOptions": [
+   "2026-W5",
+   "2026-W4",
+   "2026-W3",
+   "2026-W2",
+   "2026-W1"
+  ]
+ },
+ "c1b_back_uit4": {
+  "sc-week": "WK51 (partial)WK50WK49WK48WK47WK46WK45WK44WK43WK42WK41WK40WK39WK38WK37WK36WK35WK34WK33WK32WK31WK30WK29WK28WK27WK7WK6WK5WK4WK3WK2WK1"
+ },
+ "c2_pair_w50": {
+  "sc-week": "WK50",
+  "sc-orders": "4,845",
+  "sc-routes": "999",
+  "sc-late": "5.37%",
+  "sc-latePk": "40.57%",
+  "sc-latePkFW": "23.39%",
+  "sc-rfc": "100.00%",
+  "sc-dpr": "4.85"
+ },
+ "c2_UIT4_w50": {
+  "sc-orders": "2,831",
+  "sc-routes": "606",
+  "sc-late": "8.97%",
+  "sc-latePk": "49.34%",
+  "sc-latePkFW": "22.98%",
+  "sc-rfc": "100.00%"
+ },
+ "c2_UIT1_w50": {
+  "sc-orders": "2,014",
+  "sc-routes": "393",
+  "sc-late": "0.30%",
+  "sc-latePk": "28.24%",
+  "sc-latePkFW": "23.97%",
+  "sc-rfc": "100.00%"
+ },
+ "c3_periods_2026": {
+  "last": "2026-W51",
+  "n": 33
+ },
+ "c3_periods_all": {
+  "last": "2026-W51",
+  "n": 67
+ },
+ "c3_catalogue_last": {
+  "key": "2026-W51",
+  "net": true,
+  "kpi": [
+   "UIT4",
+   "UIT1",
+   "UBA1",
+   "UIL7"
+  ],
+  "drivers": true,
+  "flow": true,
+  "prod": [
+   "UIT4",
+   "UIT1",
+   "UBA1",
+   "UIL7"
+  ],
+  "daily": [
+   "NETWORK",
+   "UBA1",
+   "UIL7",
+   "UIT1",
+   "UIT4"
+  ]
+ },
+ "c4_uit4_w51": {
+  "win-coverage": "Coverage: Route windows (RFC): 12-13 \u2192 12-19 (7 days) \u00b7 lates by window: 12-13 \u2192 12-18 (6 days) \u00b7 driver day summary: 12-13 \u2192 12-18 (6 days)",
+  "win-late": "556",
+  "win-gt15": "184",
+  "win-lmdp": "560",
+  "win-exec": "578",
+  "win-compliance": "94.5%",
+  "perRoute": "Late +15 per executed route: 0.32",
+  "hourRows": [
+   [
+    "8",
+    "1",
+    "71"
+   ],
+   [
+    "10",
+    "14",
+    "76"
+   ],
+   [
+    "12",
+    "45",
+    "78"
+   ],
+   [
+    "14",
+    "28",
+    "72"
+   ],
+   [
+    "16",
+    "21",
+    "84"
+   ],
+   [
+    "18",
+    "52",
+    "79"
+   ],
+   [
+    "20",
+    "22",
+    "66"
+   ],
+   [
+    "22",
+    "1",
+    "52"
+   ]
+  ],
+  "dayRows": [
+   [
+    "2026-12-19",
+    "0"
+   ],
+   [
+    "2026-12-18",
+    "31"
+   ],
+   [
+    "2026-12-17",
+    "51"
+   ],
+   [
+    "2026-12-16",
+    "15"
+   ],
+   [
+    "2026-12-15",
+    "33"
+   ],
+   [
+    "2026-12-14",
+    "44"
+   ],
+   [
+    "2026-12-13",
+    "10"
+   ]
+  ]
+ },
+ "c4_uit4_w46_w51": {
+  "win-coverage": "Coverage: Route windows (RFC): 12-13 \u2192 12-19 (7 days) \u00b7 lates by window: 11-08 \u2192 12-18 (41 days) \u00b7 driver day summary: 12-06 \u2192 12-18 (13 days)",
+  "win-late": "2,523",
+  "win-gt15": "809",
+  "win-exec": "578",
+  "perRoute": "Late +15 per executed route: 1.40",
+  "heatDays": 28
+ },
+ "c5_uit4_w46_w50": {
+  "win-coverage": "Coverage: Route windows (RFC): \u2014 \u00b7 lates by window: 11-08 \u2192 12-12 (35 days) \u00b7 driver day summary: 12-06 \u2192 12-12 (7 days)",
+  "win-late": "1,967",
+  "win-gt15": "625",
+  "win-drivers-shown": "22 drivers",
+  "heatDays": 28,
+  "heatSum": 555,
+  "heatFirst": "2026-11-15",
+  "heatLast": "2026-12-12",
+  "hourSum": 625
+ }
+}

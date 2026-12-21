@@ -1,0 +1,274 @@
+{
+ "c1_range": {
+  "header-range": "W46\u2013W50 / 2026 \u00b7 5 periods",
+  "sc-title": "Last Mile | UIT4 \u00b7 W46\u2013W50 (5 weeks)",
+  "sc-stations": "Stations (multi-select) \u00b7 1 of 5 selected: UIT4 \u00b7 contributing: UIT4 17,331 orders",
+  "sc-range": "W46\u2013W50",
+  "sc-orders": "17,331",
+  "sc-late": "3.61%",
+  "sc-method-late": "625 / 17,331 orders",
+  "sc-delta-late": "\u25b2 +1.45 pp vs W41\u2013W45",
+  "sc-ftfdf": "2.72%",
+  "sc-ftdc": "0.57%",
+  "sc-ftpdf": "0.77%",
+  "sc-dnr": "1.50%",
+  "sc-rca-total": "Orders with this defect in the week \u00b7 W46\u2013W50: 99",
+  "sc-rca-note": null,
+  "sc-routes": "3,902",
+  "sc-rfc": "98.18%",
+  "sc-latePk": "39.13%",
+  "sc-latePkFW": "unavailable",
+  "sc-goal-seq": null,
+  "undef": 0
+ },
+ "c1_single_default": {
+  "sc-title": "Last Mile | UIT4 \u00b7 WK50",
+  "sc-week": "WK50WK49WK48WK47WK46",
+  "sc-orders": "2,831",
+  "sc-late": "8.97%",
+  "sc-method-late": "254 / 2,831 orders",
+  "sc-delta-late": "\u25b2 +4.22 pp vs WK49",
+  "opts": [
+   "WK50",
+   "WK49",
+   "WK48",
+   "WK47",
+   "WK46"
+  ]
+ },
+ "c1b_pick_w50": {
+  "sc-title": "Last Mile | UIT4 \u00b7 WK50",
+  "sc-orders": "2,831",
+  "sc-late": "8.97%"
+ },
+ "c1b_uit7": {
+  "sc-title": "Last Mile | UIT7 \u00b7 WK50",
+  "sc-week": "WK51 (no data)WK50 (no data)WK49 (no data)WK48 (no data)WK47 (no data)WK46 (no data)WK45 (no data)WK44 (no data)WK43 (no data)WK42 (no data)WK41 (no data)WK40 (no data)WK39 (no data)WK38 (no data)WK37 (no data)WK36 (no data)WK35 (no data)WK34 (no data)WK33 (no data)WK32 (no data)WK31 (no data)WK30 (no data)WK29 (no data)WK28 (no data)WK27 (no data)WK8 (no data)WK7 (no data)WK6 (no data)WK5WK4WK3WK2WK1",
+  "sc-nodata-week": "No UIT7 data for WK50Last available week for this selection: W5 Show W5",
+  "sc-last-available": "Show W5",
+  "sc-orders": null,
+  "optsHead": [
+   "WK51 (no data)",
+   "WK50 (no data)",
+   "WK49 (no data)"
+  ]
+ },
+ "c1b_uit7_last": {
+  "sc-title": "Last Mile | UIT7 \u00b7 WK5",
+  "sc-late": "\u22484.46%",
+  "sc-orders": "\u2014"
+ },
+ "c1b_back_uit4_after_tab": {
+  "sc-title": "Last Mile | UIT4 \u00b7 WK50",
+  "sc-late": "8.97%"
+ },
+ "c2_pair": {
+  "sc-title": "Last Mile | UIT4 + UIT1 \u00b7 WK50",
+  "sc-stations": "Stations (multi-select) \u00b7 2 of 5 selected: UIT4, UIT1 \u00b7 contributing: UIT4 2,831, UIT1 2,014 orders",
+  "sc-orders": "4,845",
+  "sc-routes": "999",
+  "sc-late": "5.37%",
+  "sc-method-late": "260 / 4,845 orders",
+  "sc-latePk": "41.04%",
+  "sc-method-latePk": "410 / 999 routes",
+  "sc-latePkFW": "unavailable",
+  "sc-method-latePkFW": "unavailable \u2014 first-window route counts are not in the source; select one station and one week",
+  "sc-rfc": "100.00%",
+  "sc-method-rfc": "999 / 999 routes",
+  "sc-dpr": "4.85"
+ },
+ "c2_network_w50": {
+  "sc-title": "Last Mile | Network \u00b7 WK50",
+  "sc-stations": "Stations (multi-select) \u00b7 5 of 5 selected: UIT4, UIT1, UIT7, UBA1, UIL7 \u00b7 contributing: UIT4 2,831, UIT1 2,014, UBA1 489, UIL7 756 orders \u00b7 no data in this period: UIT7",
+  "sc-orders": "6,090",
+  "sc-late": "5.88%",
+  "sc-method-late": "358 / 6,090 orders",
+  "sc-latePk": "35.59%",
+  "sc-method-latePk": "425 / 1,194 routes",
+  "sc-latePkFW": "19.30%"
+ },
+ "c3_wk_opts_2026": {
+  "last": "2026-W52",
+  "n": 34
+ },
+ "c3_wk_opts_all": {
+  "last": "2026-W52",
+  "n": 68
+ },
+ "c3_w52_scorecard": {
+  "header-range": "W52\u2013W52 / 2026 \u00b7 1 periods",
+  "sc-empty": "\u2014 no weekly KPIs for this period \u2014 route data only: 170 executed routes on 1 days (RFC Deep Dive); see the Time windows tab \u2014Coverage: weekly KPIs W1\u2013W7, W27\u2013W51 '26",
+  "sc-title": "Last Mile | Network \u00b7 \u2014",
+  "undef": 0
+ },
+ "c3_w52_windows": {
+  "win-coverage": "Coverage: Route windows (RFC): 20/12 \u2192 20/12 (1 days) \u00b7 lates by window: 1 pending \u00b7 driver day summary: \u2014",
+  "win-pending": "1 day(s) of the selected range are awaiting late-order data \u2014 the Order Level View export ends on 18/12: route counts for those days are shown, late orders are marked pending (not zero)",
+  "win-late": "\u2026",
+  "win-gt15": "\u2026",
+  "win-exec": "170",
+  "win-rate": "n/a",
+  "win-heat-total": "Full-period Late +15: 0 \u00b7 1 days",
+  "days": [
+   [
+    "2026-12-20",
+    "",
+    "pending",
+    "170"
+   ]
+  ]
+ },
+ "c4_w51": {
+  "win-coverage": "Coverage: Route windows (RFC): 13/12 \u2192 19/12 (7 days) \u00b7 lates by window: 13/12 \u2192 18/12 (6 days) \u00b7 1 pending \u00b7 driver day summary: 13/12 \u2192 18/12 (6 days)",
+  "win-pending": "1 day(s) of the selected range are awaiting late-order data \u2014 the Order Level View export ends on 18/12: route counts for those days are shown, late orders are marked pending (not zero)",
+  "win-late": "556",
+  "win-gt15": "184",
+  "win-lmdp": "560",
+  "win-exec": "578",
+  "win-rate": "0.37",
+  "win-compliance-line": "Compliant windows: 94.5% (52/55 \u00b7 13/12 \u2192 19/12 (7 days))",
+  "win-heat-total": "Full-period Late +15: 184 \u00b7 7 days",
+  "rateSub": "184 / 499 routes on 6 covered days (13/12 \u2192 18/12 (6 days))",
+  "hours": [
+   [
+    "8",
+    "1",
+    "71",
+    "6",
+    "1",
+    "61"
+   ],
+   [
+    "10",
+    "14",
+    "76",
+    "6",
+    "14",
+    "66"
+   ],
+   [
+    "12",
+    "45",
+    "78",
+    "6",
+    "45",
+    "67"
+   ],
+   [
+    "14",
+    "28",
+    "72",
+    "5",
+    "28",
+    "60"
+   ],
+   [
+    "16",
+    "21",
+    "84",
+    "6",
+    "21",
+    "74"
+   ],
+   [
+    "18",
+    "52",
+    "79",
+    "6",
+    "52",
+    "69"
+   ],
+   [
+    "20",
+    "22",
+    "66",
+    "6",
+    "22",
+    "57"
+   ],
+   [
+    "22",
+    "1",
+    "52",
+    "6",
+    "1",
+    "45"
+   ]
+  ],
+  "days": [
+   [
+    "2026-12-19",
+    "",
+    "pending",
+    "79"
+   ],
+   [
+    "2026-12-18",
+    "31",
+    "measured",
+    "67"
+   ],
+   [
+    "2026-12-17",
+    "51",
+    "measured",
+    "99"
+   ],
+   [
+    "2026-12-16",
+    "15",
+    "measured",
+    "90"
+   ],
+   [
+    "2026-12-15",
+    "33",
+    "measured",
+    "84"
+   ],
+   [
+    "2026-12-14",
+    "44",
+    "measured",
+    "94"
+   ],
+   [
+    "2026-12-13",
+    "10",
+    "measured",
+    "65"
+   ]
+  ]
+ },
+ "c4_w46_w51": {
+  "win-coverage": "Coverage: Route windows (RFC): 13/12 \u2192 19/12 (7 days) \u00b7 lates by window: 08/11 \u2192 18/12 (41 days) \u00b7 1 pending \u00b7 driver day summary: 06/12 \u2192 18/12 (13 days)",
+  "win-late": "2,523",
+  "win-gt15": "809",
+  "win-exec": "578",
+  "win-rate": "0.37",
+  "win-heat-total": "Full-period Late +15: 809 \u00b7 42 days",
+  "win-heat-page": null,
+  "heatDays": 42
+ },
+ "c5_w46_w50": {
+  "win-coverage": "Coverage: Route windows (RFC): \u2014 \u00b7 lates by window: 08/11 \u2192 12/12 (35 days) \u00b7 driver day summary: 06/12 \u2192 12/12 (7 days)",
+  "win-late": "1,967",
+  "win-gt15": "625",
+  "win-exec": "\u2014",
+  "win-rate": "\u2014",
+  "win-heat-total": "Full-period Late +15: 625 \u00b7 35 days",
+  "win-heat-page": null,
+  "win-drivers-shown": "Source: DA Level View daily summary \u00b7 06/12 \u2192 12/12 (7 days) \u00b7 showing drivers with \u2265 3 Late +15 (22 of 37)",
+  "heatDays": 35,
+  "heatSum": 625,
+  "first": "2026-11-08",
+  "last": "2026-12-12",
+  "undef": 0
+ },
+ "c5_uit4_w46_w50_scorecard": {
+  "sc-late": "3.61%",
+  "sc-method-late": "625 / 17,331 orders",
+  "sc-orders": "17,331"
+ },
+ "errors": []
+}
