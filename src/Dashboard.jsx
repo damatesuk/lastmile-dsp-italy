@@ -67,21 +67,21 @@ function LeafletMap({ sites, selectedSite, onSiteClick, defectFilter, hoveredSit
     const L = leafletRef.current;
     const map = mapInstanceRef.current;
 
-    // Remove old markers
-    Object.values(markersRef.current).forEach(m => map.removeLayer(m));
+    // Remove old markers — each entry holds two layers (circle + label); removing the wrapper object did nothing,
+    // so markers accumulated on every station switch (4 → 8 → 12 …).
+    Object.values(markersRef.current).forEach(m => { if (m.circle) map.removeLayer(m.circle); if (m.labelMarker) map.removeLayer(m.labelMarker); });
     markersRef.current = {};
 
-    const DEPOT_C = { UIT4:"#d97706", UIT1:"#16a34a", UBA1:"#2563eb", UIL7:"#a855f7" };
-    const COORDS  = { UIT4:[41.90, 12.49], UIT1:[45.46, 9.19], UBA1:[44.49, 11.34], UIL7:[41.47, 12.90] };
+    const COORDS  = { UIT4:[41.90, 12.49], UIT1:[45.46, 9.19], UIT7:[45.52, 9.28], UBA1:[44.49, 11.34], UIL7:[41.47, 12.90] };
 
-    const maxCount = Math.max(...sites.map(s => {
+    const maxCount = Math.max(1, ...sites.map(s => {
       return defectFilter.reduce((sum, dt) => sum + (s.defects[dt] || 0), 0);
     }));
 
     sites.forEach(site => {
       const filtCount = defectFilter.reduce((sum, dt) => sum + (site.defects[dt] || 0), 0);
       const radius = Math.max(12, (filtCount / maxCount) * 55);
-      const color = DEPOT_C[site.key] || "#7c3aed";
+      const color = DEPOT_COLORS[site.key] || "#7c3aed";
       const isSel = selectedSite === site.key;
       const isHov = hoveredSite === site.key;
       const coords = COORDS[site.key];
@@ -110,7 +110,7 @@ function LeafletMap({ sites, selectedSite, onSiteClick, defectFilter, hoveredSit
 
       // Station label
       const label = L.divIcon({
-        html: `<div style="font-family:Arial, Helvetica, sans-serif;font-size:11px;font-weight:700;color:${color};text-shadow:0 1px 3px #fff,0 0 8px #fff;white-space:nowrap;pointer-events:none">${site.key}<br><span style="font-size:9px;color:#ccc">${filtCount}</span></div>`,
+        html: `<div style="font-family:Arial, Helvetica, sans-serif;font-size:11px;font-weight:700;color:${color};text-shadow:0 1px 3px #fff,0 0 8px #fff;white-space:nowrap;pointer-events:none">${site.key}<br><span style="font-size:9px;color:#6b7280">${filtCount}</span></div>`,
         className: "",
         iconAnchor: [-radius - 4, radius / 2],
       });
@@ -233,6 +233,44 @@ const T = {
     footer: "LAST MILE DSP ITALY", generated: "GENERATED",
     // Shared
     defects: "defects", across: "across",
+    // Controls / catalogue (2026-12 fix)
+    allYears: "All", allStations: "ALL", resetWeeks: "Reset weeks", resetWeeksTitle: "Reset the week range only — year and stations are kept",
+    periods: "periods", period: "period", coverage: "Coverage", covKpi: "weekly KPIs", covDrivers: "driver tables", covOrders: "order-level", covDaily: "daily",
+    ariaYear: "Reporting year", ariaStation: "Stations", ariaWeeks: "Week range", ariaTabs: "Dashboard pages", ariaLang: "Language",
+    partialWeek: "partial week", noObs: "no observations", stationClosed: "closed after",
+    months: ["January","February","March","April","May","June","July","August","September","October","November","December"],
+    // Scorecard
+    scAttrNA: "order-level attribution not available for this week — Lighthouse Order Level View covers {range}", scAttrNone: "weekly pivot reports the defect but no order carries this attribution yet",
+    scNetworkOnly: "network KPI only — no station breakdown in the source for this week", scOrdersWithDefect: "orders with this defect in the week",
+    dprLabel: "DpR — orders per route", rfcLabel: "RFC — Lighthouse route-level (≠ Amazon review RFC)", latePkLabel: "Late pickup routes", latePkFWLabel: "Late pickup — first window",
+    // Overview / Depot / Upstream / Cycles
+    benchmarkNet: "network benchmark (all stations)", selectedWeighted: "selected stations (order-weighted)", heatmapTitle: "Performance heatmap — latest observed week per station", lastObserved: "last observed", weeksBefore: "{n}w before latest in range", latestLbl: "latest",
+    heatmapNote: "Each row is the station's last week with data inside the selected range; the week and its age are shown so stale rows (e.g. UIT7, closed after W5'26) are not read as current.",
+    lateByDepot: "Late +15 by station", tier1: "Tier 1 — Performing", tier2: "Tier 2 — Structural", all: "All", localClear: "highlight cleared — station not in the selection",
+    noFtfdf: "no FTFDF data in the selected range", ftfdfNoSplit: "FTFDF total {v}% is available for {n} week(s); the FOND ops-controllable split is not in the source for them, so Upstream/DSP shares cannot be computed", ftfdfPartialSplit: "{n} of {m} week(s) have no FOND split and are excluded from the share",
+    upstreamNote: "DSP controllable = FOND ops-controllable. Upstream / non-controllable = FTFDF − FOND ops-controllable (customer-caused FOND, PSC, FDNR, FTDC). Averages over the selected weeks, weighted by orders.", dspControllable: "DSP controllable", upstreamNonCtrl: "Upstream / non-controllable",
+    cyclesTitle: "UIT4 (Rome) — Late +15 weekly", cyclesRomeOnly: "Rome-only view — the UIT4 series is shown whatever the station filter", cyclesInRange: "Trough → peak cycles in the selected range", cycleLbl: "CYCLE", noCycles: "no trough → peak rise of 1.5 pp or more in the selected range",
+    cyclesCaseStudy: "2025 case study — UIT4 weekly ~% Late > 15 (Amazon Lighthouse)", cyclesCaseNote: "Historical reference: the 2025 UIT4 cycles detected with the same rule (no cycle crosses a gap in the series). Values come from the 2025 weekly series and do not change with the filters.",
+    // Driver tabs
+    defNcc: "NCC = FTFDF orders attributed \"Not call compliant\" (Lighthouse Order Level View).", defLate: "Late = deliveries attributed \"Late Batch Ops Controllable\" (DSP-owned), any delay.", defSevere: "Severe (+15) = the subset of Late with ior_defect class_late_gt15 (more than 15 min late).", defCombined: "Combined = NCC + Late (Late already contains Severe; nothing is double-counted).",
+    reconcile: "Reconciliation", headlineLbl: "headline", rowsShown: "in rows shown", belowMin: "below the minimum", noDriverRows: "without a driver row in the source", multiSplit: "multi-station drivers (station split not available before W27'26)", staleRows: "driver rows above the station total (older snapshot)", multiElsewhere: "of those multi-station events belong to a station outside the selection",
+    estimatedNote: "≈ = +15 share estimated from the driver's overall ratio (per-week detail exists from W27'26).", minRule: "Minimum-count rule: rows with fewer events than the selected minimum are hidden but counted here.", topN: "all matching drivers are listed (no top-N cut).",
+    worstOfSelected: "worst of selected", onlyStation: "only station selected", sourceHistoric: "W47'25–W8'26: historical import — driver rows cover part of the station totals", sourceOrders: "W27–W51'26: order-level export — exact per station",
+    insightWorstWeek: "Worst week in range: {w} — {n} late deliveries ({m} at {s}).", insightSevere: "{p}% of lates in range are >15 min — {s} has {n}/{m} of the severe lates.", insightNone: "no late deliveries in the selected range.",
+    sevCritical: "CRITICAL", sevHigh: "HIGH", sevMedium: "MEDIUM", sevLow: "LOW", stNoData: "NO DATA", stCritical: "CRITICAL", stWarning: "WARNING", stExcellent: "EXCELLENT", stOnTrack: "ON TRACK",
+    lateLt15: "Late <15", driverCoverage: "Driver coverage", eventsAt: "events at",
+    // Defect Flow
+    flowOrders: "Orders total", flowWithDefects: "With defects", flowOk: "% orders OK", flowTotalDefects: "Total defects", flowRate: "Defect rate", flowAllOrders: "all orders", flowClean: "delivered clean", flowSumTypes: "sum of all defect types", flowOrdersWithDefects: "orders with defects",
+    flowNoOrders: "no orders in the source for this selection — rates shown as n/a", flowCoverage: "Order-level data covers {range}. Adjust the week filter.", flowNoDriver: "No driver data for this combination", flowLegendNote: "Bars are proportional to the max value within each column · Data: {w}", flowResetDrill: "Reset drill-down",
+    // Geo
+    geoScope: "Scope", geoTotalDefects: "Total defects", geoTypesSelected: "{n} type(s) selected", geoSiteFilterLbl: "Site filter", geoClickMap: "click the map or a site to filter", geoTypesOn: "Defect types on", geoUsePanel: "use the filter panel", geoCount: "Defect count", geoAllSites: "All sites", geoSite: "Site", geoDefectOrder: "ior_defect", geoDefectTotal: "ior_defect total",
+    geoSource: "Source: Lighthouse Order Level View · {range} · headline, type chart, attribution table, driver matrix and map share this scope (global year / weeks / stations + the site and type filters here)", geoNoData: "no order-level data for this selection — coverage {range}", geoUnscoped: "Stations without order-level rows in the selection are not drawn.",
+    // PIP
+    pipNoFeed: "no daily feed for {s} in this week — the daily export covers {range} for {stations}", pipDaysScope: "days with orders for the selection",
+    // Productivity
+    prodRange: "range", prodPlotted: "plotted", prodContributors: "contributors", prodNoObs: "no observations", prodNote: "Only weeks with orders and routes in the source are plotted; stations without observations in the range are listed but not ranked.",
+    // Shared
+    na: "n/a", week1: "week", weeksN: "weeks", of: "of", source: "source",
   },
   "it": {
     pipTitleWeek: "PIP tracker — settimanale", pipNoRange: "nessun dato giornaliero nell'anno / intervallo di settimane selezionato — allarga i filtri",
@@ -289,6 +327,35 @@ const T = {
     flowSelectHint: "Seleziona un tipo di difetto per esplorare le cause",
     footer: "ULTIMO MIGLIO DSP ITALIA", generated: "GENERATO",
     defects: "difetti", across: "su",
+    allYears: "Tutti", allStations: "TUTTE", resetWeeks: "Reimposta settimane", resetWeeksTitle: "Reimposta solo l'intervallo di settimane — anno e stazioni restano",
+    periods: "periodi", period: "periodo", coverage: "Copertura", covKpi: "KPI settimanali", covDrivers: "tabelle autisti", covOrders: "livello ordine", covDaily: "giornaliero",
+    ariaYear: "Anno di riferimento", ariaStation: "Stazioni", ariaWeeks: "Intervallo di settimane", ariaTabs: "Pagine del cruscotto", ariaLang: "Lingua",
+    partialWeek: "settimana parziale", noObs: "nessuna osservazione", stationClosed: "chiusa dopo",
+    months: ["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"],
+    scAttrNA: "attribuzione a livello ordine non disponibile per questa settimana — la Order Level View di Lighthouse copre {range}", scAttrNone: "la pivot settimanale riporta il difetto ma nessun ordine ha ancora questa attribuzione",
+    scNetworkOnly: "solo KPI di rete — nessun dettaglio per stazione nella fonte per questa settimana", scOrdersWithDefect: "ordini con questo difetto nella settimana",
+    dprLabel: "DpR — ordini per route", rfcLabel: "RFC — Lighthouse a livello di route (≠ RFC della review Amazon)", latePkLabel: "Route con ritiro in ritardo", latePkFWLabel: "Ritiro in ritardo — prima finestra",
+    benchmarkNet: "benchmark di rete (tutte le stazioni)", selectedWeighted: "stazioni selezionate (ponderate per ordini)", heatmapTitle: "Mappa prestazioni — ultima settimana osservata per stazione", lastObserved: "ultima osservata", weeksBefore: "{n} sett. prima dell'ultima nel range", latestLbl: "ultima",
+    heatmapNote: "Ogni riga è l'ultima settimana con dati della stazione nel range selezionato; settimana ed età sono indicate per non leggere come attuali righe vecchie (es. UIT7, chiusa dopo S5'26).",
+    lateByDepot: "Ritardi +15 per stazione", tier1: "Livello 1 — Performante", tier2: "Livello 2 — Strutturale", all: "Tutte", localClear: "evidenziazione rimossa — stazione fuori selezione",
+    noFtfdf: "nessun dato FTFDF nel range selezionato", ftfdfNoSplit: "Il totale FTFDF {v}% è disponibile per {n} settimana/e; la ripartizione FOND ops-controllable non è nella fonte, quindi le quote Upstream/DSP non sono calcolabili", ftfdfPartialSplit: "{n} di {m} settimana/e senza ripartizione FOND: escluse dalla quota",
+    upstreamNote: "DSP controllabile = FOND ops-controllable. Upstream / non controllabile = FTFDF − FOND ops-controllable (FOND causato dal cliente, PSC, FDNR, FTDC). Medie delle settimane selezionate, ponderate per ordini.", dspControllable: "DSP controllabile", upstreamNonCtrl: "Upstream / non controllabile",
+    cyclesTitle: "UIT4 (Roma) — Ritardi +15 settimanali", cyclesRomeOnly: "Vista solo Roma — la serie UIT4 è mostrata qualunque sia il filtro stazioni", cyclesInRange: "Cicli minimo → massimo nel range selezionato", cycleLbl: "CICLO", noCycles: "nessuna salita minimo → massimo di almeno 1,5 pp nel range selezionato",
+    cyclesCaseStudy: "Caso studio 2025 — UIT4 ~% Late > 15 settimanale (Amazon Lighthouse)", cyclesCaseNote: "Riferimento storico: i cicli UIT4 del 2025 individuati con la stessa regola (nessun ciclo attraversa un buco della serie). I valori vengono dalla serie settimanale 2025 e non cambiano con i filtri.",
+    defNcc: "NCC = ordini FTFDF attribuiti \"Not call compliant\" (Lighthouse Order Level View).", defLate: "Ritardo = consegne attribuite \"Late Batch Ops Controllable\" (responsabilità DSP), qualsiasi ritardo.", defSevere: "Grave (+15) = sottoinsieme dei ritardi con ior_defect class_late_gt15 (oltre 15 minuti).", defCombined: "Combinati = NCC + Ritardo (il ritardo include già i gravi; nulla è contato due volte).",
+    reconcile: "Riconciliazione", headlineLbl: "totale", rowsShown: "nelle righe mostrate", belowMin: "sotto il minimo", noDriverRows: "senza riga autista nella fonte", multiSplit: "autisti multi-stazione (ripartizione per stazione non disponibile prima di S27'26)", staleRows: "righe autista oltre il totale di stazione (snapshot precedente)", multiElsewhere: "di questi eventi multi-stazione appartengono a una stazione fuori selezione",
+    estimatedNote: "≈ = quota +15 stimata dal rapporto complessivo dell'autista (il dettaglio settimanale esiste da S27'26).", minRule: "Regola del minimo: le righe con meno eventi del minimo scelto sono nascoste ma conteggiate qui.", topN: "sono elencati tutti gli autisti corrispondenti (nessun taglio top-N).",
+    worstOfSelected: "peggiore tra le selezionate", onlyStation: "unica stazione selezionata", sourceHistoric: "S47'25–S8'26: import storico — le righe autista coprono parte dei totali di stazione", sourceOrders: "S27–S51'26: export a livello ordine — esatto per stazione",
+    insightWorstWeek: "Settimana peggiore nel range: {w} — {n} consegne in ritardo ({m} a {s}).", insightSevere: "{p}% dei ritardi nel range supera i 15 min — {s} ha {n}/{m} dei ritardi gravi.", insightNone: "nessuna consegna in ritardo nel range selezionato.",
+    sevCritical: "CRITICO", sevHigh: "ALTO", sevMedium: "MEDIO", sevLow: "BASSO", stNoData: "NESSUN DATO", stCritical: "CRITICO", stWarning: "ATTENZIONE", stExcellent: "ECCELLENTE", stOnTrack: "IN LINEA",
+    lateLt15: "Ritardo <15", driverCoverage: "Copertura autisti", eventsAt: "eventi a",
+    flowOrders: "Ordini totali", flowWithDefects: "Con difetti", flowOk: "% ordini OK", flowTotalDefects: "Difetti totali", flowRate: "Tasso di difetto", flowAllOrders: "tutti gli ordini", flowClean: "consegnati senza difetti", flowSumTypes: "somma di tutti i tipi di difetto", flowOrdersWithDefects: "ordini con difetti",
+    flowNoOrders: "nessun ordine nella fonte per questa selezione — tassi mostrati come n/d", flowCoverage: "I dati a livello ordine coprono {range}. Modifica il filtro settimane.", flowNoDriver: "Nessun dato autista per questa combinazione", flowLegendNote: "Le barre sono proporzionali al massimo di ogni colonna · Dati: {w}", flowResetDrill: "Azzera drill-down",
+    geoScope: "Ambito", geoTotalDefects: "Difetti totali", geoTypesSelected: "{n} tipo/i selezionati", geoSiteFilterLbl: "Filtro stazione", geoClickMap: "clicca la mappa o una stazione per filtrare", geoTypesOn: "Tipi di difetto attivi", geoUsePanel: "usa il pannello filtri", geoCount: "Conteggio difetti", geoAllSites: "Tutte le stazioni", geoSite: "Stazione", geoDefectOrder: "ior_defect", geoDefectTotal: "totale ior_defect",
+    geoSource: "Fonte: Lighthouse Order Level View · {range} · totale, grafico per tipo, tabella attribuzioni, matrice autisti e mappa condividono questo ambito (anno / settimane / stazioni globali + i filtri stazione e tipo qui)", geoNoData: "nessun dato a livello ordine per questa selezione — copertura {range}", geoUnscoped: "Le stazioni senza righe a livello ordine nella selezione non sono disegnate.",
+    pipNoFeed: "nessun feed giornaliero per {s} in questa settimana — l'export giornaliero copre {range} per {stations}", pipDaysScope: "giorni con ordini per la selezione",
+    prodRange: "range", prodPlotted: "tracciate", prodContributors: "stazioni", prodNoObs: "nessuna osservazione", prodNote: "Sono tracciate solo le settimane con ordini e route nella fonte; le stazioni senza osservazioni nel range sono elencate ma non classificate.",
+    na: "n/d", week1: "settimana", weeksN: "settimane", of: "di", source: "fonte",
   },
   "es": {
     pipTitleWeek: "PIP tracker — semanal", pipNoRange: "no hay datos diarios en el año / rango de semanas seleccionado — amplía los filtros",
@@ -345,7 +412,79 @@ const T = {
     flowSelectHint: "Selecciona un tipo de defecto para explorar causas",
     footer: "ÚLTIMA MILLA DSP ITALIA", generated: "GENERADO",
     defects: "defectos", across: "en",
+    allYears: "Todos", allStations: "TODAS", resetWeeks: "Reiniciar semanas", resetWeeksTitle: "Reinicia solo el rango de semanas — año y estaciones se mantienen",
+    periods: "periodos", period: "periodo", coverage: "Cobertura", covKpi: "KPI semanales", covDrivers: "tablas de conductores", covOrders: "nivel pedido", covDaily: "diario",
+    ariaYear: "Año de referencia", ariaStation: "Estaciones", ariaWeeks: "Rango de semanas", ariaTabs: "Páginas del panel", ariaLang: "Idioma",
+    partialWeek: "semana parcial", noObs: "sin observaciones", stationClosed: "cerrada después de",
+    months: ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"],
+    scAttrNA: "atribución a nivel pedido no disponible para esta semana — la Order Level View de Lighthouse cubre {range}", scAttrNone: "la pivot semanal recoge el defecto pero ningún pedido lleva aún esta atribución",
+    scNetworkOnly: "solo KPI de red — la fuente no tiene desglose por estación para esta semana", scOrdersWithDefect: "pedidos con este defecto en la semana",
+    dprLabel: "DpR — pedidos por ruta", rfcLabel: "RFC — Lighthouse a nivel de ruta (≠ RFC de la review de Amazon)", latePkLabel: "Rutas con recogida tardía", latePkFWLabel: "Recogida tardía — primera ventana",
+    benchmarkNet: "referencia de red (todas las estaciones)", selectedWeighted: "estaciones seleccionadas (ponderado por pedidos)", heatmapTitle: "Mapa de rendimiento — última semana observada por estación", lastObserved: "última observada", weeksBefore: "{n} sem. antes de la última del rango", latestLbl: "última",
+    heatmapNote: "Cada fila es la última semana con datos de la estación dentro del rango; se muestra la semana y su antigüedad para no leer como actuales filas antiguas (p. ej. UIT7, cerrada después de S5'26).",
+    lateByDepot: "Retrasos +15 por estación", tier1: "Nivel 1 — Rinde", tier2: "Nivel 2 — Estructural", all: "Todas", localClear: "resaltado eliminado — estación fuera de la selección",
+    noFtfdf: "sin datos FTFDF en el rango seleccionado", ftfdfNoSplit: "El total FTFDF {v}% está disponible para {n} semana(s); el desglose FOND ops-controllable no está en la fuente, así que no se pueden calcular las cuotas Upstream/DSP", ftfdfPartialSplit: "{n} de {m} semana(s) sin desglose FOND: excluidas de la cuota",
+    upstreamNote: "DSP controlable = FOND ops-controllable. Upstream / no controlable = FTFDF − FOND ops-controllable (FOND causado por el cliente, PSC, FDNR, FTDC). Medias de las semanas seleccionadas, ponderadas por pedidos.", dspControllable: "DSP controlable", upstreamNonCtrl: "Upstream / no controlable",
+    cyclesTitle: "UIT4 (Roma) — Retrasos +15 semanales", cyclesRomeOnly: "Vista solo Roma — la serie UIT4 se muestra sea cual sea el filtro de estaciones", cyclesInRange: "Ciclos mínimo → máximo en el rango seleccionado", cycleLbl: "CICLO", noCycles: "ninguna subida mínimo → máximo de 1,5 pp o más en el rango seleccionado",
+    cyclesCaseStudy: "Caso de estudio 2025 — UIT4 ~% Late > 15 semanal (Amazon Lighthouse)", cyclesCaseNote: "Referencia histórica: los ciclos de UIT4 en 2025 detectados con la misma regla (ningún ciclo cruza un hueco de la serie). Los valores salen de la serie semanal de 2025 y no cambian con los filtros.",
+    defNcc: "NCC = pedidos FTFDF atribuidos \"Not call compliant\" (Lighthouse Order Level View).", defLate: "Retraso = entregas atribuidas \"Late Batch Ops Controllable\" (responsabilidad DSP), cualquier retraso.", defSevere: "Grave (+15) = subconjunto de los retrasos con ior_defect class_late_gt15 (más de 15 minutos).", defCombined: "Combinados = NCC + Retraso (el retraso ya incluye los graves; nada se cuenta dos veces).",
+    reconcile: "Conciliación", headlineLbl: "total", rowsShown: "en las filas mostradas", belowMin: "por debajo del mínimo", noDriverRows: "sin fila de conductor en la fuente", multiSplit: "conductores multiestación (sin reparto por estación antes de S27'26)", staleRows: "filas de conductor por encima del total de estación (snapshot anterior)", multiElsewhere: "de esos eventos multiestación pertenecen a una estación fuera de la selección",
+    estimatedNote: "≈ = cuota +15 estimada a partir del ratio global del conductor (el detalle semanal existe desde S27'26).", minRule: "Regla del mínimo: las filas con menos eventos que el mínimo elegido se ocultan pero se cuentan aquí.", topN: "se listan todos los conductores que cumplen (sin corte top-N).",
+    worstOfSelected: "peor de las seleccionadas", onlyStation: "única estación seleccionada", sourceHistoric: "S47'25–S8'26: importación histórica — las filas de conductor cubren parte de los totales de estación", sourceOrders: "S27–S51'26: export a nivel pedido — exacto por estación",
+    insightWorstWeek: "Peor semana del rango: {w} — {n} entregas con retraso ({m} en {s}).", insightSevere: "El {p}% de los retrasos del rango supera los 15 min — {s} tiene {n}/{m} de los retrasos graves.", insightNone: "sin entregas con retraso en el rango seleccionado.",
+    sevCritical: "CRÍTICO", sevHigh: "ALTO", sevMedium: "MEDIO", sevLow: "BAJO", stNoData: "SIN DATOS", stCritical: "CRÍTICO", stWarning: "AVISO", stExcellent: "EXCELENTE", stOnTrack: "EN LÍNEA",
+    lateLt15: "Retraso <15", driverCoverage: "Cobertura de conductores", eventsAt: "eventos en",
+    flowOrders: "Pedidos totales", flowWithDefects: "Con defectos", flowOk: "% pedidos OK", flowTotalDefects: "Defectos totales", flowRate: "Tasa de defectos", flowAllOrders: "todos los pedidos", flowClean: "entregados sin defecto", flowSumTypes: "suma de todos los tipos de defecto", flowOrdersWithDefects: "pedidos con defectos",
+    flowNoOrders: "ningún pedido en la fuente para esta selección — tasas mostradas como n/d", flowCoverage: "Los datos a nivel pedido cubren {range}. Ajusta el filtro de semanas.", flowNoDriver: "Sin datos de conductor para esta combinación", flowLegendNote: "Las barras son proporcionales al máximo de cada columna · Datos: {w}", flowResetDrill: "Reiniciar detalle",
+    geoScope: "Ámbito", geoTotalDefects: "Defectos totales", geoTypesSelected: "{n} tipo(s) seleccionados", geoSiteFilterLbl: "Filtro de estación", geoClickMap: "haz clic en el mapa o en una estación para filtrar", geoTypesOn: "Tipos de defecto activos", geoUsePanel: "usa el panel de filtros", geoCount: "Recuento de defectos", geoAllSites: "Todas las estaciones", geoSite: "Estación", geoDefectOrder: "ior_defect", geoDefectTotal: "total ior_defect",
+    geoSource: "Fuente: Lighthouse Order Level View · {range} · el total, el gráfico por tipo, la tabla de atribuciones, la matriz de conductores y el mapa comparten este ámbito (año / semanas / estaciones globales + los filtros de estación y tipo de aquí)", geoNoData: "sin datos a nivel pedido para esta selección — cobertura {range}", geoUnscoped: "Las estaciones sin filas a nivel pedido en la selección no se dibujan.",
+    pipNoFeed: "sin feed diario para {s} en esta semana — el export diario cubre {range} para {stations}", pipDaysScope: "días con pedidos para la selección",
+    prodRange: "rango", prodPlotted: "dibujadas", prodContributors: "estaciones", prodNoObs: "sin observaciones", prodNote: "Solo se dibujan las semanas con pedidos y rutas en la fuente; las estaciones sin observaciones en el rango se listan pero no se clasifican.",
+    na: "n/d", week1: "semana", weeksN: "semanas", of: "de", source: "fuente",
   }
+};
+// Texto corto de cada atribución Amazon en IT / ES (EN en SC_ATTR); [nombre, explicación]
+const SC_ATTR_I18N = {
+  it: {
+    "OTR - Route Non Complaint": ["Route non conforme", "L'autista non ha seguito il percorso/sequenza pianificato."], "OTR-Others": ["OTR — altro", "Ritardo su strada, altre cause."],
+    "Assignment Delay - Others": ["Ritardo di assegnazione", "Route assegnata in ritardo all'autista."], "Late Batch Ops Controllable": ["Batch in ritardo (ops)", "Batch chiuso dopo l'inizio della finestra — controllabile dal DSP."],
+    "Late Batch Non-Ops Controllable": ["Batch in ritardo (non ops)", "Batch chiuso in ritardo per cause esterne alle operazioni."], "Pickup Delay": ["Ritiro in ritardo", "La route è partita in ritardo dalla stazione."],
+    "Route Split": ["Route divisa", "Route divisa in stazione."], "Late Slam": ["SLAM in ritardo", "Etichettatura/manifest in ritardo in stazione."], "Not call compliant": ["Chiamata non conforme", "L'autista non ha chiamato il cliente prima di segnare non consegnabile."],
+    "Customer unavailable": ["Cliente non disponibile", "Cliente non raggiungibile alla consegna."], "Customer called CS": ["Cliente ha chiamato il CS", "Il cliente ha contattato il servizio clienti."], "Access issue/no safe location": ["Accesso / nessun luogo sicuro", "Nessun accesso o luogo sicuro dove lasciare l'ordine."],
+    "Road closures": ["Strade chiuse", "Strada o ZTL non accessibile."], "Late": ["In ritardo", "Consegnato fuori finestra."], "Geocode accuracy": ["Precisione geocodifica", "Pin / geocodifica dell'indirizzo errati."], "Driver out of time": ["Autista fuori tempo", "Turno finito con fermate residue."],
+    "Late slam/batch": ["SLAM / batch in ritardo", "Processo di stazione in ritardo."], "Multiple statuses": ["Stati multipli", "Stati di scansione in conflitto."], "Non CSPU FTPDF PP - Object Missing - Other": ["PP oggetto mancante — altro", "Consegna parziale: articolo mancante, non specificato."],
+    "Non CSPU FTPDF FP - Item Damage": ["FP articolo danneggiato", "Articolo danneggiato al primo tentativo."], "Non CSPU FTPDF FP - Object Missing - Delivered to Wrong Customer": ["FP cliente sbagliato", "Articolo consegnato al cliente sbagliato."], "Non CSPU FTPDF FP - Object Missing - Package Missing": ["FP pacco mancante", "Pacco mancante alla consegna."],
+    "Non CSPU FTPDF PP - Object Missing - Late Batch": ["PP batch in ritardo", "Articolo mancante perché il batch ha chiuso in ritardo."], "Non CSPU FTPDF FP - Object Missing - Other": ["FP oggetto mancante — altro", "Articolo mancante, non specificato."], "Non CSPU FTPDF FP - Other": ["FP — altro", "Consegna parziale al primo tentativo, altro."],
+    "Non CSPU FTPDF FP - Object Missing - POND Before Arrival": ["FP POND prima dell'arrivo", "Segnato non consegnato prima dell'arrivo."], "Non CSPU FTPDF PP - Object Missing - Scan Before Batch": ["PP scansione prima del batch", "Articolo scansionato prima che il batch fosse pronto."], "Non CSPU FTPDF FP - Object Missing - Never Picked Up": ["FP mai ritirato", "Articolo mai ritirato dalla stazione."],
+    "Non CSPU FTPDF PP - Other": ["PP — altro", "Consegna parziale, altro."], "**root cause attribution in progress": ["Attribuzione in corso", "Attribuzione della causa radice Amazon in corso."], "OTR SDS Non Compliant": ["SDS non conforme", "Scansione di consegna/annullamento non conforme su strada."],
+    "Order Not Picked Up (DSP)": ["Non ritirato (DSP)", "Ordine lasciato in stazione dal DSP."], "Late Slam/ Late Batch": ["SLAM / batch in ritardo", "Processo di stazione in ritardo."], "Open Order": ["Ordine aperto", "Ordine ancora aperto al cut-off."], "Orders Unplanned": ["Ordini non pianificati", "Ordine non pianificato su nessuna route."],
+    "Order Cancelled After Final Scan": ["Annullato dopo scansione finale", "Annullamento cliente dopo la scansione di consegna."], "Driver Geocode Issues/ Wrong location": ["Posizione errata", "Consegnato alla geocodifica sbagliata."], "Unclear": ["Non chiaro", "Causa radice non determinata."],
+    "Shipment Switcheroo On Route": ["Scambio di spedizione", "Pacchi scambiati tra fermate."], "SDS Possibly Missing": ["SDS forse mancante", "Pacco forse mancante in stazione."], "Unclear Scan": ["Scansione non chiara", "La scansione non chiarisce l'esito."], "Suspicious Driver": ["Autista sospetto", "Schema che suggerisce perdita lato autista."],
+    "Driver Delivered Wrong Shipment": ["Spedizione sbagliata consegnata", "L'autista ha consegnato il pacco sbagliato."], "Customer Did Not Receive From Recipient": ["Non ricevuto dal destinatario", "Lasciato a un terzo che non l'ha consegnato."], "Package Not Physically Delivered By Driver": ["Non consegnato fisicamente", "Scansionato come consegnato ma non consegnato."],
+    "Suspicious Customer": ["Cliente sospetto", "Schema che suggerisce reclamo lato cliente."], "Not Deliverred With Other Shipments": ["Non consegnato con il resto", "Mancante da una consegna multi-pacco."], "Unclear Delivery Recepient": ["Destinatario non chiaro", "Destinatario non identificabile."], "Unattended Order Lost": ["Ordine incustodito perso", "Lasciato incustodito e perso."],
+    "Geocode Issue": ["Problema di geocodifica", "Geocodifica dell'indirizzo errata."], "Open": ["Aperto", "Ordine ancora aperto al cut-off."], "ONP": ["ONP", "Ordine non ritirato."], "Early": ["In anticipo", "Consegnato prima della finestra."], "Not geocompliant": ["Non geoconforme", "Scansione di consegna fuori dal geofence."],
+    "Missing OTR": ["Mancante su strada", "Pacco mancante su strada."], "Damaged OTR": ["Danneggiato su strada", "Pacco danneggiato su strada."], "Missing Items": ["Articoli mancanti", "Articolo mancante dalla consegna."], "Damaged Items": ["Articoli danneggiati", "Articolo consegnato danneggiato."], "Other": ["Altro", "Verifica caso per caso."],
+  },
+  es: {
+    "OTR - Route Non Complaint": ["Ruta no conforme", "El conductor no siguió la ruta/secuencia planificada."], "OTR-Others": ["OTR — otros", "Retraso en carretera, otras causas."],
+    "Assignment Delay - Others": ["Retraso de asignación", "Ruta asignada tarde al conductor."], "Late Batch Ops Controllable": ["Batch tardío (ops)", "Batch cerrado tras el inicio de la ventana — controlable por el DSP."],
+    "Late Batch Non-Ops Controllable": ["Batch tardío (no ops)", "Batch cerrado tarde por causas ajenas a operaciones."], "Pickup Delay": ["Recogida tardía", "La ruta salió tarde de la estación."],
+    "Route Split": ["Ruta dividida", "Ruta dividida en la estación."], "Late Slam": ["SLAM tardío", "Etiquetado/manifiesto tardío en la estación."], "Not call compliant": ["Llamada no conforme", "El conductor no llamó al cliente antes de marcar no entregable."],
+    "Customer unavailable": ["Cliente no disponible", "Cliente no localizable en la entrega."], "Customer called CS": ["Cliente llamó al CS", "El cliente contactó con atención al cliente."], "Access issue/no safe location": ["Acceso / sin lugar seguro", "Sin acceso ni lugar seguro donde dejar el pedido."],
+    "Road closures": ["Cortes de carretera", "Carretera o ZTL inaccesible."], "Late": ["Tarde", "Entregado fuera de la ventana."], "Geocode accuracy": ["Precisión de geocodificación", "Pin / geocodificación de la dirección erróneos."], "Driver out of time": ["Conductor sin tiempo", "Turno terminado con paradas pendientes."],
+    "Late slam/batch": ["SLAM / batch tardío", "Proceso de estación tardío."], "Multiple statuses": ["Estados múltiples", "Estados de escaneo contradictorios."], "Non CSPU FTPDF PP - Object Missing - Other": ["PP objeto ausente — otro", "Entrega parcial: artículo ausente, sin especificar."],
+    "Non CSPU FTPDF FP - Item Damage": ["FP artículo dañado", "Artículo dañado en el primer intento."], "Non CSPU FTPDF FP - Object Missing - Delivered to Wrong Customer": ["FP cliente equivocado", "Artículo entregado al cliente equivocado."], "Non CSPU FTPDF FP - Object Missing - Package Missing": ["FP paquete ausente", "Paquete ausente en la entrega."],
+    "Non CSPU FTPDF PP - Object Missing - Late Batch": ["PP batch tardío", "Artículo ausente porque el batch cerró tarde."], "Non CSPU FTPDF FP - Object Missing - Other": ["FP objeto ausente — otro", "Artículo ausente, sin especificar."], "Non CSPU FTPDF FP - Other": ["FP — otro", "Fallo parcial en el primer intento, otro."],
+    "Non CSPU FTPDF FP - Object Missing - POND Before Arrival": ["FP POND antes de llegar", "Marcado como no entregado antes de llegar."], "Non CSPU FTPDF PP - Object Missing - Scan Before Batch": ["PP escaneo antes del batch", "Artículo escaneado antes de que el batch estuviera listo."], "Non CSPU FTPDF FP - Object Missing - Never Picked Up": ["FP nunca recogido", "Artículo nunca recogido en la estación."],
+    "Non CSPU FTPDF PP - Other": ["PP — otro", "Fallo parcial, otro."], "**root cause attribution in progress": ["Atribución pendiente", "Atribución de causa raíz de Amazon en curso."], "OTR SDS Non Compliant": ["SDS no conforme", "Escaneo de entrega/cancelación no conforme en ruta."],
+    "Order Not Picked Up (DSP)": ["No recogido (DSP)", "Pedido dejado en la estación por el DSP."], "Late Slam/ Late Batch": ["SLAM / batch tardío", "Proceso de estación tardío."], "Open Order": ["Pedido abierto", "Pedido aún abierto al cierre."], "Orders Unplanned": ["Pedidos sin planificar", "Pedido no planificado en ninguna ruta."],
+    "Order Cancelled After Final Scan": ["Cancelado tras escaneo final", "Cancelación del cliente tras el escaneo de entrega."], "Driver Geocode Issues/ Wrong location": ["Ubicación errónea", "Entregado en la geocodificación equivocada."], "Unclear": ["No claro", "Causa raíz no determinada."],
+    "Shipment Switcheroo On Route": ["Intercambio de envío en ruta", "Paquetes intercambiados entre paradas."], "SDS Possibly Missing": ["SDS posiblemente ausente", "Paquete posiblemente ausente en la estación."], "Unclear Scan": ["Escaneo no claro", "El escaneo no aclara el resultado."], "Suspicious Driver": ["Conductor sospechoso", "Patrón que sugiere pérdida por parte del conductor."],
+    "Driver Delivered Wrong Shipment": ["Envío equivocado entregado", "El conductor entregó el paquete equivocado."], "Customer Did Not Receive From Recipient": ["No recibido del receptor", "Dejado a un tercero que no lo entregó."], "Package Not Physically Delivered By Driver": ["No entregado físicamente", "Escaneado como entregado pero no entregado."],
+    "Suspicious Customer": ["Cliente sospechoso", "Patrón que sugiere reclamación por parte del cliente."], "Not Deliverred With Other Shipments": ["No entregado con el resto", "Ausente en una entrega multipaquete."], "Unclear Delivery Recepient": ["Receptor no claro", "No se pudo identificar al receptor."], "Unattended Order Lost": ["Pedido desatendido perdido", "Dejado sin vigilancia y perdido."],
+    "Geocode Issue": ["Problema de geocodificación", "Geocodificación de la dirección errónea."], "Open": ["Abierto", "Pedido aún abierto al cierre."], "ONP": ["ONP", "Pedido no recogido."], "Early": ["Anticipado", "Entregado antes de la ventana."], "Not geocompliant": ["No geoconforme", "Escaneo de entrega fuera del geocerco."],
+    "Missing OTR": ["Ausente en ruta", "Paquete ausente en ruta."], "Damaged OTR": ["Dañado en ruta", "Paquete dañado en ruta."], "Missing Items": ["Artículos ausentes", "Artículo ausente en la entrega."], "Damaged Items": ["Artículos dañados", "Artículo entregado dañado."], "Other": ["Otro", "Revisión caso por caso."],
+  },
 };
 const LANGS = [{code:"en",label:"EN"},{code:"it",label:"IT"},{code:"es",label:"ES"}];
 
@@ -712,17 +851,57 @@ const DEPOT_COLORS = {UIT4:"#2563eb",UIT1:"#059669",UIT7:"#7c3aed",UBA1:"#ea580c
 const DEPOT_LABELS = {UIT4:"Roma",UIT1:"Milano",UIT7:"Milano",UBA1:"Bologna",UIL7:"Milano"};
 const weekNum = w => parseInt(w.slice(1));
 const sortKey = (year, week) => year * 100 + weekNum(week);
-
-// Build ordered week list per year
-const WEEKS_BY_YEAR = {};
-ALL_YEARS.forEach(y => {
-  const s = new Set();
-  NETWORK.filter(d => d.year === y).forEach(d => s.add(d.week));
-  Object.values(ALL_DEPOT_DATA).forEach(arr => arr.filter(d => d.year === y).forEach(d => s.add(d.week)));
-  WEEKS_BY_YEAR[y] = [...s].sort((a, b) => weekNum(a) - weekNum(b));
-});
-
-const CYCLES = [{id:1,trough:"W4",peak:"W6",troughVal:2.11,peakVal:6.34},{id:2,trough:"W28",peak:"W25",troughVal:1.27,peakVal:4.35},{id:3,trough:"W35",peak:"W39",troughVal:0.44,peakVal:5.53},{id:4,trough:"W45",peak:"W51",troughVal:2.09,peakVal:7.03}];
+// ── Calendario de reporting: cada periodo es (año, semana Amazon dom–sáb); clave "2026-W8" ──
+const pkey = (year, week) => `${year}-${week}`;
+const parseKey = k => { const [y, w] = k.split("-W"); return { key: k, year: +y, week: "W" + w, n: +w, sk: +y * 100 + +w }; };
+const wkLabel = (year, week, withYear) => withYear ? `${week}'${String(year).slice(2)}` : week;
+// Catálogo de periodos = unión de todas las fuentes cargadas (KPIs semanales, tablas de conductores, nivel pedido,
+// productividad, diario). Se construye en el primer render (las constantes de datos se declaran más abajo).
+let PERIODS_CACHE = null;
+function buildPeriods() {
+  if (PERIODS_CACHE) return PERIODS_CACHE;
+  const map = new Map();
+  const get = (y, w) => { const k = pkey(y, w); if (!map.has(k)) map.set(k, { key: k, year: y, week: w, n: weekNum(w), sk: sortKey(y, w), net: false, kpi: new Set(), drivers: false, flow: false, prod: new Set(), daily: new Set() }); return map.get(k); };
+  const hasVal = r => Object.keys(r).some(f => f !== "year" && f !== "week" && r[f] != null);
+  NETWORK.forEach(r => { if (hasVal(r)) get(r.year, r.week).net = true; });
+  Object.entries(ALL_DEPOT_DATA).forEach(([st, rows]) => rows.forEach(r => { if (hasVal(r)) get(r.year, r.week).kpi.add(st); }));
+  [...NCC_WEEKS, ...LATE_WEEKS].forEach(k => { const p = parseKey(k); get(p.year, p.week).drivers = true; });
+  Object.keys(FLOW_WEEKS).forEach(k => { const p = parseKey(k); get(p.year, p.week).flow = true; });
+  Object.entries(PRODUCTIVITY).forEach(([st, rows]) => rows.forEach(r => { if (r.orders || r.routes) get(r.year, r.week).prod.add(st); }));
+  Object.entries(DAILY).forEach(([iso, scopes]) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); const { year, week } = pipWeekOf(d); const p = get(year, week); Object.entries(scopes).forEach(([sc, row]) => { if (row && row.o) p.daily.add(sc); }); });
+  PERIODS_CACHE = [...map.values()].sort((a, b) => a.sk - b.sk);
+  return PERIODS_CACHE;
+}
+// Resume una lista de periodos en tramos consecutivos ("W4–W8, W20–W51 '25")
+function spanLabel(list, withYear = true) {
+  if (!list.length) return "—";
+  const byYear = {}; list.forEach(p => (byYear[p.year] = byYear[p.year] || []).push(p.n));
+  return Object.entries(byYear).map(([y, ns]) => {
+    ns.sort((a, b) => a - b); const runs = []; let s = ns[0], e = ns[0];
+    for (let i = 1; i <= ns.length; i++) { if (i < ns.length && ns[i] === e + 1) { e = ns[i]; continue; } runs.push(s === e ? `W${s}` : `W${s}–W${e}`); s = e = ns[i]; }
+    return runs.join(", ") + (withYear ? ` '${String(y).slice(2)}` : "");
+  }).join("; ");
+}
+// Ciclos mínimo → máximo de una serie [{label, v}]: mínimo local seguido del máximo local; se conservan subidas ≥ minRise pp
+function detectCycles(series, minRise = 1.5) {
+  // la serie se parte en los huecos de más de 2 semanas de calendario (p. ej. W8 → W24 de 2025): un ciclo no puede cruzar un hueco
+  const segs = []; let cur = [];
+  series.forEach((p, i) => { if (i && weeksBetween(series[i - 1], p) > 2) { segs.push(cur); cur = []; } cur.push(p); });
+  if (cur.length) segs.push(cur);
+  const out = [];
+  segs.forEach(seg => {
+    let i = 0; const n = seg.length;
+    while (i < n - 1) {
+      while (i < n - 1 && seg[i + 1].v <= seg[i].v) i++;
+      const tr = seg[i]; let j = i;
+      while (j < n - 1 && seg[j + 1].v >= seg[j].v) j++;
+      const pk = seg[j];
+      if (pk && tr && pk.v - tr.v >= minRise) out.push({ trough: tr, peak: pk, rise: +(pk.v - tr.v).toFixed(2) });
+      i = Math.max(j, i + 1);
+    }
+  });
+  return out;
+}
 
 // ─── NCC (NOT CALL COMPLIANT) DATA ─────────────────────────────────
 const NCC_WEEKS = ["2025-W47","2025-W48","2025-W49","2025-W50","2025-W51","2025-W52","2026-W1","2026-W2","2026-W3","2026-W4","2026-W5","2026-W6","2026-W7","2026-W8","2026-W27","2026-W28","2026-W29","2026-W30","2026-W31","2026-W32","2026-W33","2026-W34","2026-W35","2026-W36","2026-W37","2026-W38","2026-W39","2026-W40","2026-W41","2026-W42","2026-W43","2026-W44","2026-W45","2026-W46","2026-W47","2026-W48","2026-W49","2026-W50","2026-W51"];
@@ -1052,63 +1231,7 @@ const NCC_TID_MAP = {
 };
 
 
-// ─── GEO / Q-ORD DATA (2026 cumulative) ─────────────────────────────
-const GEO_DATA = {
-  year: "2026",
-  grandTotal: 2937,
-  defectTypes: ["late","late_gt15","ftfdf","ftpdf","pdnr","fdnr","ftdc"],
-  defectTotals: {
-    late:     { label:"late",     count:1455 },
-    late_gt15:{ label:"late_gt15",count:613  },
-    ftfdf:    { label:"ftfdf",    count:430  },
-    ftpdf:    { label:"ftpdf",    count:258  },
-    pdnr:     { label:"pdnr",     count:125  },
-    fdnr:     { label:"fdnr",     count:28   },
-    ftdc:     { label:"ftdc",     count:28   },
-  },
-  sites: [
-    { key:"UIT4", label:"Roma",    cx:115, cy:252, defects:{late:850,late_gt15:380,ftfdf:240,ftpdf:140,pdnr:72,fdnr:14,ftdc:16}, total:1712 },
-    { key:"UIT1", label:"Milano",  cx:72,  cy:52,  defects:{late:360,late_gt15:140,ftfdf:110,ftpdf:72,pdnr:36,fdnr:10,ftdc:8},  total:736  },
-    { key:"UBA1", label:"Bologna", cx:112, cy:115, defects:{late:185,late_gt15:72,ftfdf:60,ftpdf:32,pdnr:14,fdnr:3,ftdc:3},    total:369  },
-    { key:"UIL7", label:"Latina",  cx:120, cy:278, defects:{late:60,late_gt15:21,ftfdf:20,ftpdf:14,pdnr:3,fdnr:1,ftdc:1},     total:120  },
-  ],
-  attributions: [
-    { defect:"late",      attribution:"Pickup Delay",                            count:1204 },
-    { defect:"late_gt15", attribution:"Pickup Delay",                            count:531  },
-    { defect:"ftpdf",     attribution:"Non CSPU FTPDF PP - Object Missing Other",count:162  },
-    { defect:"ftfdf",     attribution:"Customer called CS",                      count:86   },
-    { defect:"ftfdf",     attribution:"Road closures",                           count:80   },
-    { defect:"pdnr",      attribution:"Unclear",                                 count:77   },
-    { defect:"ftfdf",     attribution:"Not call compliant",                       count:69   },
-    { defect:"late",      attribution:"OTR - Route Non Compliant",               count:65   },
-    { defect:"late",      attribution:"Late Batch Ops Controllable",             count:60   },
-    { defect:"ftfdf",     attribution:"Access issue/no safe location",           count:52   },
-    { defect:"late",      attribution:"Assignment Delay - Others",               count:51   },
-    { defect:"ftfdf",     attribution:"** Root cause attribution in progress",   count:43   },
-    { defect:"late_gt15", attribution:"Assignment Delay - Others",               count:40   },
-    { defect:"pdnr",      attribution:"Customer unavailable",                    count:28   },
-    { defect:"ftpdf",     attribution:"Pickup Delay",                            count:25   },
-    { defect:"late_gt15", attribution:"OTR - Route Non Compliant",               count:21   },
-    { defect:"fdnr",      attribution:"Customer unavailable",                    count:16   },
-    { defect:"ftdc",      attribution:"DSP controllable",                        count:18   },
-    { defect:"late",      attribution:"Access issue/no safe location",           count:15   },
-  ],
-  drivers: [
-    { name:"Medici, Sergio",          fdnr:2,  ftdc:2,  ftfdf:4,  ftpdf:60, late:40,  late_gt15:2,  pdnr:0,  total:110 },
-    { name:"Ruggeri, Ruggero",        fdnr:0,  ftdc:1,  ftfdf:9,  ftpdf:3,  late:60,  late_gt15:32, pdnr:4,  total:109 },
-    { name:"(Blank / Unknown)",       fdnr:0,  ftdc:0,  ftfdf:17, ftpdf:8,  late:49,  late_gt15:22, pdnr:4,  total:100 },
-    { name:"Marcelo, Chirico",        fdnr:0,  ftdc:2,  ftfdf:10, ftpdf:6,  late:48,  late_gt15:27, pdnr:1,  total:94  },
-    { name:"Subhani, Shafqat",        fdnr:0,  ftdc:1,  ftfdf:10, ftpdf:7,  late:50,  late_gt15:24, pdnr:2,  total:94  },
-    { name:"Parisi, Luca",            fdnr:0,  ftdc:2,  ftfdf:8,  ftpdf:5,  late:42,  late_gt15:18, pdnr:1,  total:76  },
-    { name:"Arben, Selimaj",          fdnr:0,  ftdc:1,  ftfdf:9,  ftpdf:4,  late:38,  late_gt15:15, pdnr:2,  total:69  },
-    { name:"Ornatelli, Massimiliano", fdnr:1,  ftdc:1,  ftfdf:7,  ftpdf:4,  late:36,  late_gt15:14, pdnr:0,  total:63  },
-    { name:"Palma, Maicol",           fdnr:0,  ftdc:0,  ftfdf:6,  ftpdf:4,  late:32,  late_gt15:12, pdnr:1,  total:55  },
-    { name:"Cau, Daniele",            fdnr:0,  ftdc:1,  ftfdf:5,  ftpdf:3,  late:28,  late_gt15:10, pdnr:1,  total:48  },
-    { name:"Zandonato, Luiz Carlos",  fdnr:0,  ftdc:1,  ftfdf:6,  ftpdf:5,  late:22,  late_gt15:8,  pdnr:2,  total:44  },
-    { name:"Dnibi, Walid",            fdnr:0,  ftdc:1,  ftfdf:5,  ftpdf:4,  late:20,  late_gt15:9,  pdnr:1,  total:40  },
-    { name:"TOTALS",                  fdnr:28, ftdc:28, ftfdf:430,ftpdf:258,late:1455,late_gt15:613, pdnr:125,total:2937,isTotal:true },
-  ],
-};
+// (La instantánea estática GEO_DATA se retiró el 21/12/2026: Geo View se calcula desde FLOW_WEEKS con los filtros globales.)
 
 // ─── PRODUCTIVITY — stops per route (Orders ÷ Routes) por estación y semana ─
 // Fuente: QuickSight Lighthouse › Business Metrics (Show By = Station Code, semanal).
@@ -1382,62 +1505,61 @@ const SC_SECONDARY = [  // métricas secundarias (Lighthouse)
   { key: "latePkFW", cat: "punctuality", label: "Late pickup — first window",        fmt: v => v.toFixed(2) + "%" },
 ];
 const DATA_THROUGH = "2026-12-18";  // último delivery_date presente en la exportación (lo actualiza lighthouse_to_dashboard.py)
+function weeksBetween(a, b) { return Math.round((scSunday(b.year, b.week) - scSunday(a.year, a.week)) / 6048e5); }  // semanas de calendario entre dos periodos
 const scSunday = (year, week) => { const d = new Date(Date.UTC(year, 0, 1)); d.setUTCDate(d.getUTCDate() - d.getUTCDay() + (weekNum(week) - 1) * 7); return d; };  // W1 = semana (dom–sáb) que contiene el 1 de enero
 function scGoalsFor(year, week) {
   const d = scSunday(year, week); d.setUTCDate(d.getUTCDate() + 3);  // el miércoles decide el mes de la semana
   const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
   const keys = Object.keys(SC_GOALS).sort();
   const use = keys.includes(ym) ? ym : keys.filter(k => k < ym).pop();
-  if (use) { const [y, m] = use.split("-"); return { goals: SC_GOALS[use], label: `${SC_MONTHS[+m - 1]} ${y}`, monthly: true, carried: use !== ym }; }
-  return { goals: SC_ANNUAL, label: `${year}`, monthly: false, carried: false };
+  if (use) { const [y, m] = use.split("-"); return { goals: SC_GOALS[use], monthIdx: +m - 1, goalYear: y, monthly: true, carried: use !== ym }; }
+  return { goals: SC_ANNUAL, monthIdx: null, goalYear: String(year), monthly: false, carried: false };
+}
+const goalLabelOf = (g, t) => g.monthly ? `${t("months")[g.monthIdx]} ${g.goalYear}` : g.goalYear;
+// Rango de cobertura del export a nivel pedido (Order Level View) para los mensajes de «atribución no disponible»
+const flowCoverageLabel = () => { const ks = Object.keys(FLOW_WEEKS).map(parseKey).sort((a, b) => a.sk - b.sk); return ks.length ? spanLabel(ks) : "—"; };
+// Valores de un periodo para un ámbito: red = fila NETWORK; subconjunto = media ponderada por pedidos de las estaciones
+function scopeValues(year, w, selectedDepots, allSelected) {
+  const fw = FLOW_WEEKS[pkey(year, w)];
+  const wt = d => (PRODUCTIVITY[d] || []).find(x => x.year === year && x.week === w)?.orders || fw?.o?.[d] || 0;
+  const agg = (fld) => { let s = 0, n = 0; selectedDepots.forEach(d => { const r = (ALL_DEPOT_DATA[d] || []).find(x => x.year === year && x.week === w); const v = r?.[fld]; if (v == null) return; const k = wt(d) || 1; s += v * k; n += k; }); return n ? s / n : null; };
+  const net = allSelected ? NETWORK.find(x => x.year === year && x.week === w) : null;
+  const pick = (fld, netFld) => { const v = net ? net[netFld || fld] : null; return v != null ? v : agg(fld); };
+  const late = pick("late"), ftfdf = pick("ftfdf"), ftpdf = pick("ftpdf"), pdnr = pick("pdnr"), fdnr = pick("fdnr"), ftdc = pick("ftdc");
+  const fondCtrl = net && net.ftfdfOC != null ? net.ftfdfOC : agg("fondCtrl");
+  let orders = 0, routes = 0; selectedDepots.forEach(d => { const p = (PRODUCTIVITY[d] || []).find(x => x.year === year && x.week === w); if (p) { orders += p.orders || 0; routes += p.routes || 0; } });
+  const stationRows = selectedDepots.filter(d => (ALL_DEPOT_DATA[d] || []).some(r => r.year === year && r.week === w && r.late != null));
+  return { late, ftfdf, ftpdf, pdnr, fdnr, ftdc, fondCtrl, dnr: pdnr != null && fdnr != null ? +(pdnr + fdnr).toFixed(2) : (pdnr ?? fdnr),
+           rfc: pick("rfc"), latePk: pick("latePk"), latePkFW: pick("latePkFW"), orders: orders || null, routes: routes || null, dpr: orders && routes ? orders / routes : null,
+           netOnly: !!net && stationRows.length === 0, stationRows };
 }
 
-function ScorecardTab({ selectedDepots, allSelected, selectedYear, availableWeeks, effectiveFrom, effectiveTo, t, isMobile, lang }) {
-  const year = selectedYear === "ALL" ? 2026 : selectedYear;
-  const inRange = w => weekNum(w) >= weekNum(effectiveFrom) && weekNum(w) <= weekNum(effectiveTo);
-  // Semanas del rango con datos; la semana en curso llega parcial (menos de la mitad de pedidos que la anterior)
-  const allInfo = useMemo(() => {  // todas las semanas con datos (sin recortar por el rango): sirve para «vs semana anterior»
-    const out = [];
-    availableWeeks.forEach(w => {
-      const fw = FLOW_WEEKS[`${year}-${w}`];
-      const orders = fw ? selectedDepots.reduce((s, d) => s + (fw.o?.[d] || 0), 0) : null;
-      const rows = selectedDepots.map(d => (ALL_DEPOT_DATA[d] || []).find(r => r.year === year && r.week === w)).filter(Boolean);
-      if (rows.length || orders) out.push({ week: w, orders });
+function ScorecardTab({ selectedDepots, allSelected, yearPeriods, periodsInRange, withYear, focus, setFocus, t, isMobile, lang }) {
+  // Periodos con datos para el ámbito (sin recortar por el rango: sirve para «vs semana anterior»); la semana en curso llega parcial
+  const allInfo = useMemo(() => {
+    const covered = typeof DATA_THROUGH === "string" && DATA_THROUGH ? DATA_THROUGH : new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+    return yearPeriods.filter(p => allSelected ? (p.net || selectedDepots.some(d => p.kpi.has(d))) : selectedDepots.some(d => p.kpi.has(d))).map(p => {
+      const sat = scSunday(p.year, p.week); sat.setUTCDate(sat.getUTCDate() + 6);
+      return { ...p, partial: sat.toISOString().slice(0, 10) > covered };  // la semana no está completa en los datos (Lighthouse llega con 2 días de retraso)
     });
-    out.forEach((x, i) => {
-      const sat = scSunday(year, x.week); sat.setUTCDate(sat.getUTCDate() + 6);
-      const covered = typeof DATA_THROUGH === "string" && DATA_THROUGH ? DATA_THROUGH : new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
-      x.partial = sat.toISOString().slice(0, 10) > covered;  // la semana no está completa en los datos (Lighthouse llega con 2 días de retraso)
-    });
-    return out;
-  }, [availableWeeks, year, selectedDepots]);
-  const weekInfo = useMemo(() => allInfo.filter(x => inRange(x.week)), [allInfo, effectiveFrom, effectiveTo]);
-  const defaultWeek = useMemo(() => { const full = weekInfo.filter(x => !x.partial); return (full.length ? full[full.length - 1] : weekInfo[weekInfo.length - 1])?.week || null; }, [weekInfo]);
-  const [pickedWeek, setPickedWeek] = useState(null);
-  useEffect(() => { if (pickedWeek && !weekInfo.some(x => x.week === pickedWeek)) setPickedWeek(null); }, [weekInfo]);  // la semana elegida salió del rango
-  const week = pickedWeek && weekInfo.some(x => x.week === pickedWeek) ? pickedWeek : defaultWeek;
-  const weekIdx = allInfo.findIndex(x => x.week === week);
-  const prevWeek = weekIdx > 0 && weekNum(allInfo[weekIdx - 1].week) === weekNum(week) - 1 ? allInfo[weekIdx - 1].week : null;  // la semana inmediatamente anterior, aunque el rango la excluya
-  const isPartial = weekInfo.find(x => x.week === week)?.partial;
+  }, [yearPeriods, selectedDepots, allSelected]);
+  const rangeKeys = useMemo(() => new Set(periodsInRange.map(p => p.key)), [periodsInRange]);
+  const weekInfo = useMemo(() => allInfo.filter(x => rangeKeys.has(x.key)), [allInfo, rangeKeys]);
+  const defaultKey = useMemo(() => { const full = weekInfo.filter(x => !x.partial); return (full.length ? full[full.length - 1] : weekInfo[weekInfo.length - 1])?.key || null; }, [weekInfo]);
+  const key = focus && weekInfo.some(x => x.key === focus) ? focus : defaultKey;  // el periodo elegido (compartido con PIP) vale sólo si sigue en el rango
+  const cur_p = allInfo.find(x => x.key === key) || null;
+  const year = cur_p?.year, week = cur_p?.week;
+  const weekIdx = allInfo.findIndex(x => x.key === key);
+  const prev_p = weekIdx > 0 && allInfo[weekIdx - 1].year === year && allInfo[weekIdx - 1].n === cur_p.n - 1 ? allInfo[weekIdx - 1] : null;  // la semana inmediatamente anterior, aunque el rango la excluya
+  const isPartial = cur_p?.partial;
   const [metric, setMetric] = useState(null);
+  const lbl = p => p ? wkLabel(p.year, p.week, withYear) : "";
 
-  // Valores de la semana: red = fila NETWORK; subconjunto = media ponderada por pedidos de las estaciones
-  const valuesFor = useCallback((w) => {
-    if (!w) return null;
-    const fw = FLOW_WEEKS[`${year}-${w}`];
-    const wt = d => (PRODUCTIVITY[d] || []).find(x => x.year === year && x.week === w)?.orders || fw?.o?.[d] || 0;
-    const agg = (fld) => { let s = 0, n = 0; selectedDepots.forEach(d => { const r = (ALL_DEPOT_DATA[d] || []).find(x => x.year === year && x.week === w); const v = r?.[fld]; if (v == null) return; const k = wt(d) || 1; s += v * k; n += k; }); return n ? s / n : null; };
-    const net = allSelected ? NETWORK.find(x => x.year === year && x.week === w) : null;
-    const pick = (fld, netFld) => { const v = net ? net[netFld || fld] : null; return v != null ? v : agg(fld); };
-    const late = pick("late"), ftfdf = pick("ftfdf"), ftpdf = pick("ftpdf"), pdnr = pick("pdnr"), fdnr = pick("fdnr"), ftdc = pick("ftdc");
-    const fondCtrl = net ? net.ftfdfOC : agg("fondCtrl");
-    let orders = 0, routes = 0; selectedDepots.forEach(d => { const p = (PRODUCTIVITY[d] || []).find(x => x.year === year && x.week === w); if (p) { orders += p.orders || 0; routes += p.routes || 0; } });
-    return { late, ftfdf, ftpdf, pdnr, fdnr, ftdc, fondCtrl, dnr: pdnr != null && fdnr != null ? +(pdnr + fdnr).toFixed(2) : (pdnr ?? fdnr),
-             rfc: pick("rfc"), latePk: pick("latePk"), latePkFW: pick("latePkFW"), orders: orders || null, routes: routes || null, dpr: orders && routes ? orders / routes : null };
-  }, [year, selectedDepots, allSelected]);
-  const cur = useMemo(() => valuesFor(week), [valuesFor, week]);
-  const prev = useMemo(() => valuesFor(prevWeek), [valuesFor, prevWeek]);
-  const { goals, label: goalLabel, monthly, carried } = useMemo(() => week ? scGoalsFor(year, week) : { goals: SC_ANNUAL, label: "", monthly: false, carried: false }, [year, week]);
+  const cur = useMemo(() => key ? scopeValues(year, week, selectedDepots, allSelected) : null, [key, year, week, selectedDepots, allSelected]);
+  const prev = useMemo(() => prev_p ? scopeValues(prev_p.year, prev_p.week, selectedDepots, allSelected) : null, [prev_p, selectedDepots, allSelected]);
+  const prevWeek = prev_p ? prev_p.week : null;
+  const goalInfo = useMemo(() => key ? scGoalsFor(year, week) : { goals: SC_ANNUAL, monthIdx: null, goalYear: "", monthly: false, carried: false }, [key, year, week]);
+  const { goals, monthly, carried } = goalInfo; const goalLabel = key ? goalLabelOf(goalInfo, t) : "";
 
   const radarData = useMemo(() => SC_METRICS.map(m => { const v = cur?.[m.key]; const g = goals[m.key]; return { metric: m.label, goal: 1, actual: v != null && g ? Math.min(v / g, 3) : 0, raw: v, goalRaw: g }; }), [cur, goals]);
   const radarMax = Math.max(2, ...radarData.map(r => r.actual));
@@ -1446,27 +1568,30 @@ function ScorecardTab({ selectedDepots, allSelected, selectedYear, availableWeek
   const selDef = SC_METRICS.find(m => m.key === selMetric) || SC_METRICS[0];
 
   // RCA: atribución Amazon de los pedidos defectuosos de la semana (FLOW_WEEKS), por métrica
+  const attrOf = a => (lang !== "en" && SC_ATTR_I18N[lang]?.[a]) || SC_ATTR[a];
   const rca = useMemo(() => {
-    const fw = FLOW_WEEKS[`${year}-${week}`]; if (!fw) return { items: [], total: 0 };
+    const fw = key ? FLOW_WEEKS[key] : null; if (!fw) return { items: [], total: 0, available: false };
     const set = new Set(selDef.defects), stns = new Set(selectedDepots), acc = {};
     fw.r.forEach(([def, ai, stn, , n]) => { if (!set.has(def) || !stns.has(stn)) return; const a = FLOW_ATTR[ai] || "?"; acc[a] = (acc[a] || 0) + n; });
     const total = Object.values(acc).reduce((s, n) => s + n, 0);
     const sorted = Object.entries(acc).sort((a, b) => b[1] - a[1]);
     const top = sorted.slice(0, 8), rest = sorted.slice(8).reduce((s, [, n]) => s + n, 0);
-    const items = top.map(([a, n], i) => ({ attr: a, name: SC_ATTR[a]?.[0] || a, desc: SC_ATTR[a]?.[1] || "", owner: SC_OWNER[a] || "OTHER", n, pct: total ? Math.round(100 * n / total) : 0, color: SC_PIE[i] }));
+    const items = top.map(([a, n], i) => ({ attr: a, name: attrOf(a)?.[0] || a, desc: attrOf(a)?.[1] || "", owner: SC_OWNER[a] || "OTHER", n, pct: total ? Math.round(100 * n / total) : 0, color: SC_PIE[i] }));
     if (rest) items.push({ attr: "__other", name: t("scOwnerOther"), desc: `${sorted.length - 8} ${t("scSmallerCauses")}`, owner: "OTHER", n: rest, pct: Math.round(100 * rest / total), color: SC_OTHER });
-    return { items, total };
-  }, [year, week, selDef, selectedDepots, lang]);
+    return { items, total, available: true };
+  }, [key, selDef, selectedDepots, lang]);
 
   const fmtPct = v => v == null ? "—" : v.toFixed(2) + "%";
-  const withData = selectedDepots.filter(d => (ALL_DEPOT_DATA[d] || []).some(r => r.year === year && r.week === week && r.late != null));
+  const withData = cur?.stationRows || [];
   const scope = allSelected ? t("scNetwork") : (withData.length ? withData : selectedDepots).join(", ");
   const F = "Arial, Helvetica, sans-serif", M = "Arial, Helvetica, sans-serif";  // fuente única: Arial
   const ownerLabel = o => ({ DSP: "DSP", STATION: t("scOwnerStation"), CUSTOMER: t("scOwnerCustomer"), NETWORK: t("scOwnerNetwork"), PENDING: t("scOwnerPending"), OTHER: t("scOwnerOther") }[o] || o);
   const catLabel = c => ({ routing: t("scCatRouting"), volume: t("scCatVolume"), punctuality: t("scCatPunctuality") }[c] || c);
+  const secLabel = k => ({ rfc: t("rfcLabel"), dpr: t("dprLabel"), orders: t("sprOrders"), routes: t("sprRoutes"), latePk: t("latePkLabel"), latePkFW: t("latePkFWLabel") }[k] || k);
   const delta = (k) => { const a = cur?.[k], b = prev?.[k]; if (a == null || b == null) return null; return +(a - b).toFixed(2); };
+  const numeratorNote = !rca.available ? t("scAttrNA").replace("{range}", flowCoverageLabel()) : (rca.total === 0 && cur?.[selMetric] > 0 ? t("scAttrNone") : null);
 
-  if (!week) return <div style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 40, textAlign: "center", color: "#6b7280", fontFamily: M, fontSize: 12 }}>— {t("scNoData")} —</div>;
+  if (!key) return <div data-kpi="sc-empty" style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 40, textAlign: "center", color: "#6b7280", fontFamily: M, fontSize: 12 }}>— {t("scNoData")} —<div style={{ fontSize: 10, color: "#9ca3af", marginTop: 6 }}>{t("coverage")}: {t("covKpi")} {spanLabel(allInfo)}</div></div>;
 
   return (
     <div style={{ color: "#111827", fontFamily: F }}>
@@ -1475,12 +1600,12 @@ function ScorecardTab({ selectedDepots, allSelected, selectedYear, availableWeek
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
           <div>
             <div style={{ fontSize: isMobile ? 20 : 24, fontWeight: 700, letterSpacing: -0.3 }}>Last Mile <span style={{ color: "#9ca3af", fontWeight: 500 }}>| {scope} · {year}</span></div>
-            <div style={{ fontSize: 11, color: "#6b7280", fontFamily: M, marginTop: 2 }}>{t("scSource")}</div>
+            <div style={{ fontSize: 11, color: "#6b7280", fontFamily: M, marginTop: 2 }}>{t("scSource")}{cur?.netOnly ? ` · ${t("scNetworkOnly")}` : ""}</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 10, color: "#6b7280", fontFamily: M, letterSpacing: 1.5 }}>{t("scWeek")}</span>
-            <select value={week} onChange={e => setPickedWeek(e.target.value)} style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "6px 10px", fontFamily: M, fontSize: 12, background: "#fff", color: "#111827" }}>
-              {[...weekInfo].reverse().map(x => <option key={x.week} value={x.week}>WK{weekNum(x.week)}{x.partial ? ` (${t("scPartial")})` : ""}</option>)}
+            <label htmlFor="sc-week" style={{ fontSize: 10, color: "#6b7280", fontFamily: M, letterSpacing: 1.5 }}>{t("scWeek")}</label>
+            <select id="sc-week" data-kpi="sc-week" value={key} onChange={e => setFocus(e.target.value)} style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "6px 10px", fontFamily: M, fontSize: 12, background: "#fff", color: "#111827" }}>
+              {[...weekInfo].reverse().map(x => <option key={x.key} value={x.key}>WK{x.n}{withYear ? ` '${String(x.year).slice(2)}` : ""}{x.partial ? ` (${t("scPartial")})` : ""}</option>)}
             </select>
             {isPartial && <span style={{ fontSize: 10, background: "#fef3c7", color: "#92400e", borderRadius: 999, padding: "3px 8px", fontFamily: M }}>{t("scPartialNote")}</span>}
           </div>
@@ -1520,7 +1645,7 @@ function ScorecardTab({ selectedDepots, allSelected, selectedYear, availableWeek
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "170px 1fr", gap: 14, alignItems: "start" }}>
               <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
-                  <span style={{ color: cur?.[selMetric] != null && cur[selMetric] > goals[selMetric] ? "#dc2626" : "#15803d" }}>{fmtPct(cur?.[selMetric])}</span>
+                  <span data-kpi={`sc-sel-${selMetric}`} style={{ color: cur?.[selMetric] != null && cur[selMetric] > goals[selMetric] ? "#dc2626" : "#15803d" }}>{fmtPct(cur?.[selMetric])}</span>
                   <span style={{ color: "#9ca3af", fontWeight: 500, margin: "0 6px" }}>vs</span>
                   <span style={{ color: "#2563eb" }}>{fmtPct(goals[selMetric])}</span>
                 </div>
@@ -1540,7 +1665,8 @@ function ScorecardTab({ selectedDepots, allSelected, selectedYear, availableWeek
                     </ResponsiveContainer>
                   ) : <div style={{ paddingTop: 60, fontSize: 11, color: "#9ca3af", fontFamily: M }}>— {t("scNoRca")} —</div>}
                 </div>
-                <div style={{ fontSize: 10, color: "#9ca3af", fontFamily: M }}>{t("scDefectiveOrders")}: {rca.total}</div>
+                <div data-kpi="sc-rca-total" style={{ fontSize: 10, color: "#9ca3af", fontFamily: M }}>{rca.available ? `${t("scDefectiveOrders")}: ${rca.total}` : `${t("scDefectiveOrders")}: ${t("na")}`}</div>
+                {numeratorNote && <div data-kpi="sc-rca-note" style={{ fontSize: 10, color: "#b45309", fontFamily: M, marginTop: 4, lineHeight: 1.4 }}>{numeratorNote}</div>}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", columnGap: 18, rowGap: 10 }}>
                 {rca.items.map(it => { const os = SC_OWNER_STYLE[it.owner] || SC_OWNER_STYLE.OTHER; return (
@@ -1564,7 +1690,7 @@ function ScorecardTab({ selectedDepots, allSelected, selectedYear, availableWeek
             <div key={m.key} style={{ background: miss ? "#fff1f2" : "#f0fdf4", borderRadius: 12, padding: "14px 10px", textAlign: "center" }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: "#374151", letterSpacing: 0.5 }}>{m.label.toUpperCase()}</div>
               <div style={{ display: "flex", justifyContent: "center", alignItems: "stretch", gap: 0, marginTop: 8 }}>
-                <div style={{ flex: 1, borderRight: "1px solid #e5e7eb" }}><div style={{ fontSize: isMobile ? 18 : 22, fontWeight: 800, color: miss ? "#dc2626" : "#15803d" }}>{fmtPct(v)}</div><div style={{ fontSize: 9, color: "#9ca3af", fontFamily: M }}>WK{weekNum(week)}</div></div>
+                <div style={{ flex: 1, borderRight: "1px solid #e5e7eb" }}><div data-kpi={`sc-${m.key}`} style={{ fontSize: isMobile ? 18 : 22, fontWeight: 800, color: miss ? "#dc2626" : "#15803d" }}>{fmtPct(v)}</div><div style={{ fontSize: 9, color: "#9ca3af", fontFamily: M }}>WK{weekNum(week)}{withYear ? ` '${String(year).slice(2)}` : ""}</div></div>
                 <div style={{ flex: 1 }}><div style={{ fontSize: isMobile ? 18 : 22, fontWeight: 800, color: "#2563eb" }}>{fmtPct(g)}</div><div style={{ fontSize: 9, color: "#9ca3af", fontFamily: M }}>{t("scGoal").toUpperCase()}</div></div>
               </div>
               <div style={{ fontSize: 10, color: "#2563eb", fontWeight: 600, marginTop: 8, letterSpacing: 0.5, textTransform: "uppercase" }}>{goalLabel} {monthly ? t("scGoal") : t("scTarget")}{carried ? ` · ${t("scCarried")}` : ""}</div>
@@ -1577,8 +1703,8 @@ function ScorecardTab({ selectedDepots, allSelected, selectedYear, availableWeek
           {SC_SECONDARY.map(s => { const v = cur?.[s.key]; return (
             <div key={s.key} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: "12px 14px", background: "#fff" }}>
               <div style={{ fontSize: 9, color: "#9ca3af", letterSpacing: 1.5, fontFamily: M, textTransform: "uppercase" }}>{catLabel(s.cat)}</div>
-              <div style={{ fontSize: isMobile ? 18 : 22, fontWeight: 800, marginTop: 6 }}>{v == null ? "—" : s.fmt(v)}</div>
-              <div style={{ fontSize: 11, color: "#6b7280", marginTop: 2 }}>{s.label}</div>
+              <div data-kpi={`sc-${s.key}`} style={{ fontSize: isMobile ? 18 : 22, fontWeight: 800, marginTop: 6 }}>{v == null ? "—" : s.fmt(v)}</div>
+              <div style={{ fontSize: 11, color: "#6b7280", marginTop: 2 }}>{secLabel(s.key)}</div>
             </div>); })}
         </div>
         <div style={{ fontSize: 10, color: "#9ca3af", fontFamily: M, marginTop: 12, lineHeight: 1.5 }}>{t("scFootnote")}</div>
@@ -1645,7 +1771,7 @@ const pipCounts = (row) => {
 const pipSum = (rows) => rows.reduce((a, c) => { if (!c) return a; a.o += c.o; a.r += c.r; ["ftdc", "ftfdf", "late", "ftpdf", "pdnr", "fdnr", "dnr", "fond", "miss", "dmg"].forEach(k => { if (c[k] != null) a[k] = (a[k] || 0) + c[k]; }); return a; }, { o: 0, r: 0 });
 const pipPct = (c, k) => c && c.o && c[k] != null ? +(100 * c[k] / c.o).toFixed(2) : null;
 
-function PipTab({ selectedDepots, allSelected, selectedYear, effectiveFrom, effectiveTo, t, isMobile, lang }) {
+function PipTab({ selectedDepots, allSelected, periodsInRange, withYear, focus, setFocus, t, isMobile, lang }) {
   const F = "Arial, Helvetica, sans-serif";
   const loc = lang === "it" ? "it-IT" : lang === "es" ? "es-ES" : "en-GB";
   const fmtDay = iso => new Date(iso + "T00:00:00Z").toLocaleDateString(loc, { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" });
@@ -1662,15 +1788,14 @@ function PipTab({ selectedDepots, allSelected, selectedYear, effectiveFrom, effe
     days.forEach(iso => { const s = new Date(iso + "T00:00:00Z"); s.setUTCDate(s.getUTCDate() - s.getUTCDay()); const key = pipIso(s); if (!seen.has(key)) seen.set(key, { sunday: key, ...pipWeekOf(s) }); });
     return [...seen.values()].sort((a, b) => a.sunday < b.sunday ? -1 : 1);
   }, [days]);
-  const weeks = useMemo(() => allWeeks.filter(w => (selectedYear === "ALL" || w.year === selectedYear) && (!effectiveFrom || weekNum(w.week) >= weekNum(effectiveFrom)) && (!effectiveTo || weekNum(w.week) <= weekNum(effectiveTo))),
-    [allWeeks, selectedYear, effectiveFrom, effectiveTo]);
-  const [pickedWeek, setPickedWeek] = useState(null);
-  useEffect(() => { if (pickedWeek && !weeks.some(w => w.week === pickedWeek)) setPickedWeek(null); }, [weeks]);  // la semana elegida salió del rango → vuelve al valor por defecto
-  // Por defecto la semana del PIP mientras esté incompleta; una vez cerrada, la última semana del rango (la del PIP sigue en el selector)
+  const rangeKeys = useMemo(() => new Set(periodsInRange.map(p => p.key)), [periodsInRange]);
+  const weeks = useMemo(() => allWeeks.filter(w => rangeKeys.has(pkey(w.year, w.week))), [allWeeks, rangeKeys]);  // semanas con datos diarios dentro de los filtros globales (año + rango)
+  // Por defecto la semana del PIP mientras esté incompleta; una vez cerrada, la última semana del rango (la del PIP sigue en el selector).
+  // El periodo elegido se comparte con la pestaña Scorecard (focus) y sólo vale si sigue dentro del rango.
   const pipWk = weeks.find(w => w.year === PIP.year && w.week === PIP.week);
   const pipDone = !!pipWk && pipWeekDays(pipWk.year, pipWk.week).every(iso => DAILY[iso]);
   const defaultWeek = pipWk && !pipDone ? pipWk : weeks[weeks.length - 1];
-  const wk = (pickedWeek && weeks.find(w => w.week === pickedWeek)) || defaultWeek || null;
+  const wk = (focus && weeks.find(w => pkey(w.year, w.week) === focus)) || defaultWeek || null;
   // Informe de calidad semanal (últimas 5 semanas) — hooks antes de cualquier return (reglas de hooks)
   const qrWeeks = useMemo(() => { if (!wk) return []; const n = weekNum(wk.week); return [n - 4, n - 3, n - 2, n - 1, n].filter(x => x > 0).map(x => "W" + x); }, [wk]);
   const weeklyFor = useCallback((w) => {
@@ -1687,13 +1812,26 @@ function PipTab({ selectedDepots, allSelected, selectedYear, effectiveFrom, effe
              dnr: pdnr != null && fdnr != null ? +(pdnr + fdnr).toFixed(2) : (pdnr ?? fdnr), pdnr, fdnr, late: pick("late"), rfc };
   }, [wk, selectedDepots, allSelected]);
   const qr = useMemo(() => qrWeeks.map(w => ({ w, v: weeklyFor(w) })), [qrWeeks, weeklyFor]);
-  if (!wk) return <div style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 40, textAlign: "center", color: "#6b7280", fontFamily: F, fontSize: 12 }}>— {allWeeks.length ? t("pipNoRange") : t("pipNoDaily")} —</div>;
+  const dailyRange = days.length ? `${new Date(days[0] + "T00:00:00Z").toLocaleDateString(loc, { day: "2-digit", month: "short", timeZone: "UTC" })} – ${new Date(days[days.length - 1] + "T00:00:00Z").toLocaleDateString(loc, { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" })}` : "—";
+  if (!wk) return <div data-kpi="pip-empty" style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 40, textAlign: "center", color: "#6b7280", fontFamily: F, fontSize: 12 }}>— {allWeeks.length ? t("pipNoRange") : t("pipNoDaily")} —<div style={{ fontSize: 10, color: "#9ca3af", marginTop: 6 }}>{t("coverage")}: {t("covDaily")} {dailyRange} · {spanLabel(allWeeks.map(w => ({ year: w.year, n: weekNum(w.week) })))}</div></div>;
   const isPip = wk.year === PIP.year && wk.week === PIP.week;
   const wdays = pipWeekDays(wk.year, wk.week);
-  const have = wdays.filter(iso => DAILY[iso]);
+  // Días con pedidos para el ámbito seleccionado (no basta con que exista la fila de red: UIT7 no tiene feed diario)
+  const have = wdays.filter(iso => { const c = DAILY[iso] ? scopeRow(iso) : null; return c && c.o > 0; });
   const prevDays = pipWeekDays(wk.year, "W" + (weekNum(wk.week) - 1));
-  const { goals, label: goalLabel, carried } = scGoalsFor(wk.year, wk.week);
+  const goalInfo = scGoalsFor(wk.year, wk.week); const { goals, carried } = goalInfo; const goalLabel = goalLabelOf(goalInfo, t);
   const dayRows = have.map(iso => ({ iso, c: scopeRow(iso) }));
+  const feedStations = [...new Set(wdays.flatMap(iso => Object.keys(DAILY[iso] || {}).filter(s => s !== "NETWORK" && DAILY[iso][s]?.o)))].sort();
+  if (!have.length) return (
+    <div data-kpi="pip-nofeed" style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 40, textAlign: "center", color: "#6b7280", fontFamily: F, fontSize: 12 }}>
+      — {t("pipNoFeed").replace("{s}", allSelected ? t("scNetwork") : selectedDepots.join(", ")).replace("{range}", dailyRange).replace("{stations}", feedStations.join(", ") || "—")} —
+      <div style={{ marginTop: 10 }}>
+        <label htmlFor="pip-week" style={{ fontSize: 10, color: "#6b7280", letterSpacing: 1.5, marginRight: 8 }}>{t("scWeek")}</label>
+        <select id="pip-week" value={pkey(wk.year, wk.week)} onChange={e => setFocus(e.target.value)} style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "6px 10px", fontFamily: F, fontSize: 12, background: "#fff", color: "#111827" }}>
+          {[...weeks].reverse().map(w => <option key={w.sunday} value={pkey(w.year, w.week)}>WK{weekNum(w.week)}{withYear ? ` '${String(w.year).slice(2)}` : ""}</option>)}
+        </select>
+      </div>
+    </div>);
   const wtd = pipSum(dayRows.map(r => r.c));
   // Previsión de pedidos de la semana completa: pedidos ya en datos + volumen de la semana anterior en los días que faltan
   const missing = wdays.filter(iso => !DAILY[iso]);
@@ -1744,13 +1882,13 @@ function PipTab({ selectedDepots, allSelected, selectedYear, effectiveFrom, effe
             <div style={{ fontSize: isMobile ? 20 : 24, fontWeight: 700, letterSpacing: -0.3 }}>{isPip ? t("pipTitle") : t("pipTitleWeek")} <span style={{ color: "#9ca3af", fontWeight: 500 }}>| {scope}</span></div>
             <div style={{ fontSize: 11, color: "#6b7280", marginTop: 2 }}>
               {isPip ? <span style={{ background: "#111827", color: "#fff", borderRadius: 999, padding: "2px 8px", fontSize: 10, fontWeight: 700, marginRight: 8 }}>PIP · WK{weekNum(PIP.week)}</span> : null}
-              WK{weekNum(wk.week)} · {weekRange} · {t("pipDataThrough")} {DATA_THROUGH ? new Date(DATA_THROUGH + "T00:00:00Z").toLocaleDateString(loc, { day: "2-digit", month: "short", timeZone: "UTC" }) : "—"} · {have.length}/7 {t("pipDaysIn")}{complete ? "" : ` · ${t("pipLag")}`}
+              WK{weekNum(wk.week)}{withYear ? ` '${String(wk.year).slice(2)}` : ""} · {weekRange} · {t("pipDataThrough")} {DATA_THROUGH ? new Date(DATA_THROUGH + "T00:00:00Z").toLocaleDateString(loc, { day: "2-digit", month: "short", timeZone: "UTC" }) : "—"} · <span data-kpi="pip-days">{have.length}/7</span> {t("pipDaysScope")}{complete ? "" : ` · ${t("pipLag")}`}
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 10, color: "#6b7280", letterSpacing: 1.5 }}>{t("scWeek")}</span>
-            <select value={wk.week} onChange={e => setPickedWeek(e.target.value)} style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "6px 10px", fontFamily: F, fontSize: 12, background: "#fff", color: "#111827" }}>
-              {[...weeks].reverse().map(w => <option key={w.week} value={w.week}>WK{weekNum(w.week)}{w.week === PIP.week && w.year === PIP.year ? " · PIP" : ""}</option>)}
+            <label htmlFor="pip-week" style={{ fontSize: 10, color: "#6b7280", letterSpacing: 1.5 }}>{t("scWeek")}</label>
+            <select id="pip-week" data-kpi="pip-week" value={pkey(wk.year, wk.week)} onChange={e => setFocus(e.target.value)} style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "6px 10px", fontFamily: F, fontSize: 12, background: "#fff", color: "#111827" }}>
+              {[...weeks].reverse().map(w => <option key={w.sunday} value={pkey(w.year, w.week)}>WK{weekNum(w.week)}{withYear ? ` '${String(w.year).slice(2)}` : ""}{w.week === PIP.week && w.year === PIP.year ? " · PIP" : ""}</option>)}
             </select>
           </div>
         </div>
@@ -1768,7 +1906,7 @@ function PipTab({ selectedDepots, allSelected, selectedYear, effectiveFrom, effe
                   <span style={{ fontSize: isMobile ? 20 : 24, fontWeight: 800, color: miss ? "#dc2626" : "#15803d" }}>{fmtPct(v)}</span>
                   <span style={{ fontSize: 11, color: "#6b7280" }}>vs <b style={{ color: "#2563eb" }}>{fmtPct(g)}</b></span>
                 </div>
-                <div style={{ fontSize: 11, color: "#374151", marginTop: 6 }}>{n} {t("pipDefects")} / {wtd.o.toLocaleString(loc)} {t("pipOrders").toLowerCase()}</div>
+                <div style={{ fontSize: 11, color: "#374151", marginTop: 6 }}><span data-kpi={`pip-n-${m.key}`}>{n}</span> {t("pipDefects")} / <span data-kpi={m.key === "ftdc" ? "pip-orders" : undefined}>{wtd.o.toLocaleString(loc)}</span> {t("pipOrders").toLowerCase()}</div>
                 {maxN != null && (
                   <div style={{ fontSize: 10, color: "#6b7280", marginTop: 6, lineHeight: 1.45 }}>
                     {t("pipMax")}: <b>{maxN}</b> ({fmtPct(g)} × {forecast.toLocaleString(loc)} {t("pipForecast")})<br />
@@ -1798,6 +1936,7 @@ function PipTab({ selectedDepots, allSelected, selectedYear, effectiveFrom, effe
             </tbody>
           </table>
         </div>
+        {selectedDepots.some(s => !stations.includes(s)) && <div style={{ fontSize: 10, color: "#9ca3af", marginTop: 8 }}>{t("noObs")}: {selectedDepots.filter(s => !stations.includes(s)).join(", ")} — {t("covDaily")} {dailyRange} ({feedStations.join(", ")})</div>}
       </div>
 
       {/* día a día */}
@@ -1858,11 +1997,11 @@ function PipTab({ selectedDepots, allSelected, selectedYear, effectiveFrom, effe
 }
 
 function getStatusConfig(d) {
-  if (!d || d.late == null) return {bg:"#e5e7eb",border:"#d1d5db",text:"#4b5563",label:"NO DATA",icon:"?"};
-  if (d.late > 6 || (d.fondCtrl != null && d.fondCtrl > 2)) return {bg:"#fef2f2",border:"#dc2626",text:"#b91c1c",label:"CRITICAL",icon:"◆"};
-  if (d.late > 3 || (d.fondCtrl != null && d.fondCtrl > 1)) return {bg:"#fffbeb",border:"#d97706",text:"#b45309",label:"WARNING",icon:"▲"};
-  if (d.late < 1.5) return {bg:"#f0fdf4",border:"#16a34a",text:"#15803d",label:"EXCELLENT",icon:"●"};
-  return {bg:"#eff6ff",border:"#2563eb",text:"#1d4ed8",label:"ON TRACK",icon:"■"};
+  if (!d || d.late == null) return {bg:"#e5e7eb",border:"#d1d5db",text:"#4b5563",label:"NO DATA",key:"stNoData",icon:"?"};
+  if (d.late > 6 || (d.fondCtrl != null && d.fondCtrl > 2)) return {bg:"#fef2f2",border:"#dc2626",text:"#b91c1c",label:"CRITICAL",key:"stCritical",icon:"◆"};
+  if (d.late > 3 || (d.fondCtrl != null && d.fondCtrl > 1)) return {bg:"#fffbeb",border:"#d97706",text:"#b45309",label:"WARNING",key:"stWarning",icon:"▲"};
+  if (d.late < 1.5) return {bg:"#f0fdf4",border:"#16a34a",text:"#15803d",label:"EXCELLENT",key:"stExcellent",icon:"●"};
+  return {bg:"#eff6ff",border:"#2563eb",text:"#1d4ed8",label:"ON TRACK",key:"stOnTrack",icon:"■"};
 }
 function ChartTooltip({active,payload,label}) {
   if (!active||!payload?.length) return null;
@@ -1878,60 +2017,71 @@ function MiniSpark({data,width=90,height=24}) {
 }
 
 // ─── FILTER BAR ─────────────────────────────────────────────────────
-function FilterBar({selectedYear,setSelectedYear,selectedDepots,setSelectedDepots,weekFrom,setWeekFrom,weekTo,setWeekTo,availableWeeks,t,isMobile}) {
+// Las píldoras no seleccionadas eran #e5e7eb sobre blanco (parecían deshabilitadas): ahora texto #4b5563 / borde #9ca3af,
+// anillo de foco visible y estado expuesto con aria-pressed.
+const PILL_CSS = `.dsp-pill:focus-visible{outline:2px solid #2563eb;outline-offset:2px}.dsp-pill{line-height:1.2}`;
+const pillStyle = (active, color, soft) => ({
+  background: active ? (soft ? "#e5e7eb" : `${color}18`) : "#ffffff",
+  border: active ? `1px solid ${soft ? "#6b7280" : color + "80"}` : "1px solid #9ca3af",
+  color: active ? (soft ? "#111827" : color) : "#4b5563",
+  borderRadius:5, padding:"4px 10px", cursor:"pointer", fontSize:10, fontWeight:700, fontFamily:"Arial, Helvetica, sans-serif", transition:"all 0.15s",
+});
+function FilterBar({selectedYear,setSelectedYear,selectedDepots,setSelectedDepots,rangeFrom,rangeTo,setRange,yearPeriods,periodsInRange,withYear,coverage,t,isMobile}) {
   // Con todas seleccionadas, el primer clic en una estación la deja sola (lo que espera el usuario); después, cada clic añade/quita
   const toggleDepot = d => setSelectedDepots(prev => prev.length === ALL_DEPOTS.length ? [d] : prev.includes(d) ? (prev.length > 1 ? prev.filter(x=>x!==d) : prev) : [...prev, d]);
   const allSelected = selectedDepots.length === ALL_DEPOTS.length;
-  const ss = {background:"#ffffff",color:"#111827",border:"1px solid #e5e7eb",borderRadius:5,padding:"5px 8px",fontSize:11,fontFamily:"Arial, Helvetica, sans-serif",cursor:"pointer",outline:"none",minWidth:70};
-  const yrBtn = (yr, active) => ({
-    background: active ? (yr === "ALL" ? "#e5e7eb" : `${yr===2025?"#2563eb":"#d97706"}18`) : "transparent",
-    border: active ? `1px solid ${yr==="ALL"?"#9ca3af":yr===2025?"#2563eb50":"#d9770650"}` : "1px solid #e5e7eb",
-    color: active ? (yr==="ALL"?"#111827":yr===2025?"#1d4ed8":"#d97706") : "#e5e7eb",
-    borderRadius:5,padding:"4px 10px",cursor:"pointer",fontSize:10,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif",transition:"all 0.15s"
-  });
+  const ss = {background:"#ffffff",color:"#111827",border:"1px solid #9ca3af",borderRadius:5,padding:"5px 8px",fontSize:11,fontFamily:"Arial, Helvetica, sans-serif",cursor:"pointer",minWidth:70};
+  const lab = {fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",whiteSpace:"nowrap"};
+  const optLabel = p => wkLabel(p.year, p.week, withYear);
+  const first = yearPeriods[0]?.key, last = yearPeriods[yearPeriods.length-1]?.key;
   return (
-    <div style={{display:"flex",alignItems:"center",gap:isMobile?8:14,padding:isMobile?"10px 16px":"12px 32px",background:"#ffffff",borderBottom:"1px solid #e5e7eb",flexWrap:"wrap"}}>
-      <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-        <span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>{t("year")}</span>
-        {["ALL",...ALL_YEARS].map(yr => (
-          <button key={yr} onClick={()=>setSelectedYear(yr)} style={yrBtn(yr,selectedYear===yr)}>{yr==="ALL"?"All":yr}</button>
-        ))}
+    <div style={{background:"#ffffff",borderBottom:"1px solid #e5e7eb"}}>
+      <style>{PILL_CSS}</style>
+      <div style={{display:"flex",alignItems:"center",gap:isMobile?8:14,padding:isMobile?"10px 16px 6px":"12px 32px 6px",flexWrap:"wrap"}}>
+        <div role="group" aria-label={t("ariaYear")} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+          <span style={lab}>{t("year")}</span>
+          {["ALL",...ALL_YEARS].map(yr => (
+            <button key={yr} className="dsp-pill" aria-pressed={selectedYear===yr} onClick={()=>setSelectedYear(yr)} style={pillStyle(selectedYear===yr, yr===2025?"#1d4ed8":"#b45309", yr==="ALL")}>{yr==="ALL"?t("allYears"):yr}</button>
+          ))}
+        </div>
+        {!isMobile&&<div style={{width:1,height:24,background:"#e5e7eb"}}/>}
+        <div role="group" aria-label={t("ariaStation")} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+          <span style={lab}>{t("station")}</span>
+          <button className="dsp-pill" aria-pressed={allSelected} onClick={()=>setSelectedDepots([...ALL_DEPOTS])} style={pillStyle(allSelected, "#111827", true)}>{t("allStations")}</button>
+          {ALL_DEPOTS.map(d=>{const a=selectedDepots.includes(d);return(<button key={d} className="dsp-pill" aria-pressed={a} onClick={()=>toggleDepot(d)} style={pillStyle(a, DEPOT_COLORS[d])}><span aria-hidden="true" style={{display:"inline-block",width:6,height:6,borderRadius:"50%",background:a?DEPOT_COLORS[d]:"#9ca3af",marginRight:5,verticalAlign:"middle"}}/>{d}</button>);})}
+        </div>
+        <div style={{width:1,height:24,background:"#e5e7eb"}}/>
+        <div role="group" aria-label={t("ariaWeeks")} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+          <label htmlFor="wk-from" style={lab}>{t("weeks")}</label>
+          <select id="wk-from" data-kpi="wk-from" value={rangeFrom} onChange={e=>setRange(e.target.value, null)} style={ss}>{yearPeriods.map(p=><option key={p.key} value={p.key}>{optLabel(p)}</option>)}</select>
+          <span aria-hidden="true" style={{fontSize:10,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>→</span>
+          <select id="wk-to" aria-label={`${t("weeks")} →`} data-kpi="wk-to" value={rangeTo} onChange={e=>setRange(null, e.target.value)} style={ss}>{yearPeriods.map(p=><option key={p.key} value={p.key}>{optLabel(p)}</option>)}</select>
+          <button className="dsp-pill" title={t("resetWeeksTitle")} onClick={()=>{ if(first&&last) setRange(first,last); }} style={{...pillStyle(false,"#111827",true),fontWeight:600,fontSize:9,padding:"4px 8px"}}>↺ {t("resetWeeks")}</button>
+        </div>
+        <div data-kpi="scope-summary" style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedYear==="ALL"?"2025+2026":selectedYear} · {selectedDepots.length}/{ALL_DEPOTS.length} {t("stations")} · <b>{periodsInRange.length}</b> {t("periods")}</div>
       </div>
-      {!isMobile&&<div style={{width:1,height:24,background:"#e5e7eb"}}/>}
-      <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-        <span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>{t("station")}</span>
-        <button onClick={()=>setSelectedDepots([...ALL_DEPOTS])} style={{background:allSelected?"#e5e7eb":"transparent",border:allSelected?"1px solid #9ca3af":"1px solid #e5e7eb",color:allSelected?"#111827":"#9ca3af",borderRadius:5,padding:"4px 10px",cursor:"pointer",fontSize:10,fontWeight:600,fontFamily:"Arial, Helvetica, sans-serif"}}>ALL</button>
-        {ALL_DEPOTS.map(d=>{const a=selectedDepots.includes(d);return(<button key={d} onClick={()=>toggleDepot(d)} style={{background:a?`${DEPOT_COLORS[d]}18`:"transparent",border:a?`1px solid ${DEPOT_COLORS[d]}50`:"1px solid #e5e7eb",color:a?DEPOT_COLORS[d]:"#e5e7eb",borderRadius:5,padding:"4px 10px",cursor:"pointer",fontSize:10,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif",opacity:a?1:0.5}}><span style={{display:"inline-block",width:6,height:6,borderRadius:"50%",background:a?DEPOT_COLORS[d]:"#e5e7eb",marginRight:5,verticalAlign:"middle"}}/>{d}</button>);})}
-      </div>
-      <div style={{width:1,height:24,background:"#e5e7eb"}}/>
-      <div style={{display:"flex",alignItems:"center",gap:6}}>
-        <span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>{t("weeks")}</span>
-        <select value={weekFrom} onChange={e=>{const nv=e.target.value;setWeekFrom(nv);if(weekNum(nv)>weekNum(weekTo))setWeekTo(nv);}} style={ss}>{availableWeeks.map(w=><option key={w} value={w}>{w}</option>)}</select>
-        <span style={{fontSize:10,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>→</span>
-        <select value={weekTo} onChange={e=>{const nv=e.target.value;setWeekTo(nv);if(weekNum(nv)<weekNum(weekFrom))setWeekFrom(nv);}} style={ss}>{availableWeeks.map(w=><option key={w} value={w}>{w}</option>)}</select>
-        <button onClick={()=>{if(availableWeeks.length){setWeekFrom(availableWeeks[0]);setWeekTo(availableWeeks[availableWeeks.length-1]);}}} style={{background:"transparent",border:"1px solid #e5e7eb",color:"#6b7280",borderRadius:5,padding:"4px 8px",cursor:"pointer",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}}>{t("reset")}</button>
-      </div>
-      <div style={{marginLeft:"auto",fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedYear==="ALL"?"2025+2026":selectedYear} · {selectedDepots.length}/{ALL_DEPOTS.length} {t("stations")} · {availableWeeks.filter(w=>weekNum(w)>=weekNum(weekFrom)&&weekNum(w)<=weekNum(weekTo)).length}w</div>
+      {coverage && <div data-kpi="coverage" style={{padding:isMobile?"0 16px 8px":"0 32px 8px",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>{t("coverage")}: {coverage}</div>}
     </div>
   );
 }
 
 // ─── DEPOT CARD ─────────────────────────────────────────────────────
-function DepotCard({depot,weekData}) {
+function DepotCard({depot,weekData,t,latestP}) {
   const latest=weekData.length>0?weekData[weekData.length-1]:null;const cfg=getStatusConfig(latest);
   const upPct=latest&&latest.ftfdf>0&&latest.fondCtrl!=null?Math.round(Math.max(0,(latest.ftfdf-latest.fondCtrl))/latest.ftfdf*100):null;
+  const age = latest && latestP ? weeksBetween(latest, latestP) : null;  // semanas entre la última observación de la estación y la última del rango
   return (
     <div style={{background:cfg.bg,border:`1px solid ${cfg.border}30`,borderRadius:10,padding:"16px 18px",borderLeft:`3px solid ${cfg.border}`,position:"relative",overflow:"hidden"}}>
-      <div style={{position:"absolute",top:0,right:0,background:`${cfg.border}18`,color:cfg.text,fontSize:8,fontWeight:700,padding:"3px 10px",borderBottomLeftRadius:6,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase"}}>{cfg.icon} {cfg.label}</div>
+      <div style={{position:"absolute",top:0,right:0,background:`${cfg.border}18`,color:cfg.text,fontSize:8,fontWeight:700,padding:"3px 10px",borderBottomLeftRadius:6,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase"}}>{cfg.icon} {t(cfg.key)}</div>
       <div style={{display:"flex",alignItems:"baseline",gap:8,marginBottom:2}}>
         <span style={{fontSize:17,fontWeight:800,color:DEPOT_COLORS[depot],fontFamily:"Arial, Helvetica, sans-serif"}}>{depot}</span>
         <span style={{fontSize:10,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{DEPOT_LABELS[depot]}</span>
-        {latest&&<span style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",marginLeft:"auto"}}>{latest.week}{latest.year?" '"+String(latest.year).slice(2):""}</span>}
+        {latest&&<span data-kpi={`ov-last-${depot}`} style={{fontSize:9,color:age>0?"#b45309":"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginLeft:"auto"}}>{t("lastObserved")} {wkLabel(latest.year,latest.week,true)}{age>0?` · ${t("weeksBefore").replace("{n}",age)}`:""}</span>}
       </div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:"10px",marginTop:12}}>
-        <div><div style={{fontSize:8,color:"#6b7280",textTransform:"uppercase",letterSpacing:1.2,fontFamily:"Arial, Helvetica, sans-serif",marginBottom:1}}>Late +15</div><div style={{fontSize:20,fontWeight:800,color:latest?.late>5?"#b91c1c":latest?.late>3?"#b45309":"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{latest?.late!=null?`${latest.late}%`:"—"}</div><MiniSpark data={weekData}/></div>
-        <div><div style={{fontSize:8,color:"#6b7280",textTransform:"uppercase",letterSpacing:1.2,fontFamily:"Arial, Helvetica, sans-serif",marginBottom:1}}>FOND Ctrl</div><div style={{fontSize:20,fontWeight:800,color:latest?.fondCtrl>1.5?"#b91c1c":latest?.fondCtrl>0.8?"#b45309":"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{latest?.fondCtrl!=null?`${latest.fondCtrl}%`:"—"}</div><div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:2}}>FTFDF: {latest?.ftfdf!=null?`${latest.ftfdf}%`:"—"}</div></div>
-        <div><div style={{fontSize:8,color:"#6b7280",textTransform:"uppercase",letterSpacing:1.2,fontFamily:"Arial, Helvetica, sans-serif",marginBottom:1}}>PDNR</div><div style={{fontSize:20,fontWeight:800,color:latest?.pdnr>0.7?"#b91c1c":latest?.pdnr>0.5?"#b45309":"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{latest?.pdnr!=null?`${latest.pdnr}%`:"—"}</div>{upPct!=null&&<div style={{fontSize:9,color:"#d97706",fontFamily:"Arial, Helvetica, sans-serif",marginTop:2}}>{upPct}% upstream</div>}</div>
+        <div><div style={{fontSize:8,color:"#6b7280",textTransform:"uppercase",letterSpacing:1.2,fontFamily:"Arial, Helvetica, sans-serif",marginBottom:1}}>{t("latePlus15")}</div><div data-kpi={`ov-late-${depot}`} style={{fontSize:20,fontWeight:800,color:latest?.late>5?"#b91c1c":latest?.late>3?"#b45309":"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{latest?.late!=null?`${latest.late}%`:"—"}</div><MiniSpark data={weekData}/></div>
+        <div><div style={{fontSize:8,color:"#6b7280",textTransform:"uppercase",letterSpacing:1.2,fontFamily:"Arial, Helvetica, sans-serif",marginBottom:1}}>{t("fondCtrl")}</div><div style={{fontSize:20,fontWeight:800,color:latest?.fondCtrl>1.5?"#b91c1c":latest?.fondCtrl>0.8?"#b45309":"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{latest?.fondCtrl!=null?`${latest.fondCtrl}%`:"—"}</div><div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:2}}>FTFDF: <span data-kpi={`ov-ftfdf-${depot}`}>{latest?.ftfdf!=null?`${latest.ftfdf}%`:"—"}</span></div></div>
+        <div><div style={{fontSize:8,color:"#6b7280",textTransform:"uppercase",letterSpacing:1.2,fontFamily:"Arial, Helvetica, sans-serif",marginBottom:1}}>{t("pdnr")}</div><div style={{fontSize:20,fontWeight:800,color:latest?.pdnr>0.7?"#b91c1c":latest?.pdnr>0.5?"#b45309":"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{latest?.pdnr!=null?`${latest.pdnr}%`:"—"}</div>{upPct!=null&&<div style={{fontSize:9,color:"#d97706",fontFamily:"Arial, Helvetica, sans-serif",marginTop:2}}>{upPct}% {t("upstream").toLowerCase()}</div>}</div>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginTop:10,paddingTop:10,borderTop:"1px solid rgba(255,255,255,0.05)"}}>
         {[{label:"FTPDF",val:latest?.ftpdf},{label:"FDNR",val:latest?.fdnr},{label:"FTDC",val:latest?.ftdc},{label:"PP",val:latest?.pondPP}].map(({label,val})=>(<div key={label}><div style={{fontSize:7,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{label}</div><div style={{fontSize:11,fontWeight:600,color:val>0.8?"#b91c1c":"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{val!=null?`${val}%`:"—"}</div></div>))}
@@ -2033,17 +2183,101 @@ function PasswordGate({ children }) {
 }
 
 // ─── MAIN DASHBOARD ─────────────────────────────────────────────────
+// ─── MODELO DE EVENTOS POR CONDUCTOR (NCC / Late) ─────────────────────
+// Un único modelo para las pestañas NCC Drivers, Late Drivers y Driver Scorecard:
+//   * semanas con export a nivel pedido (FLOW_WEEKS, W27–W51/26): eventos exactos por (semana, estación, conductor);
+//   * semanas del import histórico (W47/25–W8/26): recuentos por conductor sin estación; se asignan a la única estación
+//     del conductor, o a la única de sus estaciones con eventos esa semana; si no se puede, quedan como «sin repartir» ("?").
+// Las cabeceras siguen saliendo de las pivots semanales por estación (NCC_STATION_WEEKLY, LATE_STN_WEEKLY, LATE_GT15_STN),
+// y la diferencia con las filas se muestra siempre como conciliación.
+const UNSPLIT = "?";
+// Estación de un evento histórico: la única del conductor, o la única de sus estaciones con eventos esa semana;
+// si hay varias candidatas devuelve "?" y la lista de candidatas (estaciones con total > 0 esa semana).
+function stationFor(stations, k, table) {
+  if (stations.length === 1) return [stations[0], null];
+  const cand = stations.filter(s => (table[s]?.[k] || 0) > 0);
+  return cand.length === 1 ? [cand[0], null] : [UNSPLIT, cand.length ? cand : stations];
+}
+let DRV_CACHE = null;
+function buildDriverEvents() {
+  if (DRV_CACHE) return DRV_CACHE;
+  const iNcc = FLOW_ATTR.indexOf("Not call compliant"), iLate = FLOW_ATTR.indexOf("Late Batch Ops Controllable");
+  const ev = { ncc: {}, late: {}, multi: {}, cand: { ncc: {}, late: {} }, flowKeys: new Set(Object.keys(FLOW_WEEKS)), names: {} };
+  Object.entries(FLOW_WEEKS).forEach(([k, w]) => {
+    ev.ncc[k] = {}; ev.late[k] = {};
+    w.r.forEach(([d, ai, st, ti, n]) => {
+      const tid = FLOW_TID[ti];
+      if (ai === iNcc) { const b = (ev.ncc[k][st] = ev.ncc[k][st] || {}); b[tid] = (b[tid] || 0) + n; }
+      if (ai === iLate) { const b = (ev.late[k][st] = ev.late[k][st] || {}); const o = (b[tid] = b[tid] || { n: 0, g: 0, est: false }); o.n += n; if (d === "late_gt15") o.g += n; }
+    });
+  });
+  NCC_DRIVERS.forEach(d => {
+    const id = NCC_TID_MAP[d.name] || d.name; ev.names[id] = d.name;
+    Object.entries(d.w).forEach(([k, n]) => {
+      if (!n || ev.flowKeys.has(k)) return;
+      const [st, cand] = stationFor(d.stations, k, NCC_STATION_WEEKLY); if (st === UNSPLIT) { ev.multi[id] = d.stations; (ev.cand.ncc[k] = ev.cand.ncc[k] || {})[id] = cand; }
+      const b = ((ev.ncc[k] = ev.ncc[k] || {})[st] = ev.ncc[k][st] || {}); b[id] = (b[id] || 0) + n;
+    });
+  });
+  LATE_DRIVERS.forEach(d => {
+    Object.entries(d.w).forEach(([k, n]) => {
+      if (!n || ev.flowKeys.has(k)) return;
+      const [st, cand] = stationFor(d.s, k, LATE_STN_WEEKLY); if (st === UNSPLIT) { ev.multi[d.tid] = d.s; (ev.cand.late[k] = ev.cand.late[k] || {})[d.tid] = cand; }
+      const b = ((ev.late[k] = ev.late[k] || {})[st] = ev.late[k][st] || {}); const o = (b[d.tid] = b[d.tid] || { n: 0, g: 0, est: false });
+      o.n += n;
+      if (d.wg && d.wg[k] != null) o.g += d.wg[k]; else { o.g += Math.round(n * (d.t ? d.g / d.t : 0)); o.est = true; }
+    });
+  });
+  DRV_CACHE = ev; return ev;
+}
+function driverName(ev, id) { const n = TID_NAME[id]; if (n && !n.startsWith("ID:")) return n; if (ev.names[id] && !ev.names[id].startsWith("ID:")) return ev.names[id]; return id; }
+const sumTable = (table, keys, stations) => keys.reduce((s, k) => s + stations.reduce((a, st) => a + (table[st]?.[k] || 0), 0), 0);
+// Resumen de conductores para un conjunto de periodos y estaciones (sin aplicar el mínimo: eso lo hace cada pestaña)
+function summarizeDrivers(ev, keys, stations) {
+  const sel = new Set(stations);
+  const ncc = {}, late = {};
+  keys.forEach(k => {
+    Object.entries(ev.ncc[k] || {}).forEach(([st, byId]) => {
+      const unsplit = st === UNSPLIT; if (!unsplit && !sel.has(st)) return;
+      Object.entries(byId).forEach(([id, n]) => {
+        const cands = unsplit ? (ev.cand.ncc[k]?.[id] || ev.multi[id] || []) : null;
+        if (unsplit && !cands.some(s => sel.has(s))) return;  // los eventos sin repartir sólo pueden estar en estaciones con total > 0 esa semana
+        const r = (ncc[id] = ncc[id] || { id, name: driverName(ev, id), stations: new Set(), unsplit: false, n: 0, u: 0, w: {} });
+        if (unsplit) { r.unsplit = true; r.u += n; cands.forEach(s => r.stations.add(s)); } else r.stations.add(st);
+        r.n += n; r.w[k] = (r.w[k] || 0) + n;
+      });
+    });
+    Object.entries(ev.late[k] || {}).forEach(([st, byId]) => {
+      const unsplit = st === UNSPLIT; if (!unsplit && !sel.has(st)) return;
+      Object.entries(byId).forEach(([id, o]) => {
+        const cands = unsplit ? (ev.cand.late[k]?.[id] || ev.multi[id] || []) : null;
+        if (unsplit && !cands.some(s => sel.has(s))) return;
+        const r = (late[id] = late[id] || { id, name: driverName(ev, id), stations: new Set(), unsplit: false, est: false, n: 0, g: 0, u: 0, ug: 0, w: {}, wg: {} });
+        if (unsplit) { r.unsplit = true; r.u += o.n; r.ug += o.g; cands.forEach(s => r.stations.add(s)); } else r.stations.add(st);
+        r.n += o.n; r.g += o.g; r.est = r.est || o.est; r.w[k] = (r.w[k] || 0) + o.n; r.wg[k] = (r.wg[k] || 0) + o.g;
+      });
+    });
+  });
+  const fin = m => Object.values(m).map(r => ({ ...r, stations: [...r.stations].sort() })).sort((a, b) => b.n - a.n);
+  const nccRows = fin(ncc), lateRows = fin(late);
+  return {
+    ncc: { rows: nccRows, headline: sumTable(NCC_STATION_WEEKLY, keys, stations), attributed: nccRows.reduce((s, r) => s + r.n - r.u, 0), unsplit: nccRows.reduce((s, r) => s + r.u, 0) },
+    late: { rows: lateRows, headline: sumTable(LATE_STN_WEEKLY, keys, stations), headlineG: sumTable(LATE_GT15_STN, keys, stations),
+            attributed: lateRows.reduce((s, r) => s + r.n - r.u, 0), attributedG: lateRows.reduce((s, r) => s + r.g - r.ug, 0), unsplit: lateRows.reduce((s, r) => s + r.u, 0), unsplitG: lateRows.reduce((s, r) => s + r.ug, 0), estimated: lateRows.some(r => r.est) },
+  };
+}
+const GEO_TYPES = ["late", "late_gt15", "ftfdf", "ftpdf", "pdnr", "fdnr", "ftdc", "item_miss", "item_qual"];
+
 function DashboardInner() {
   const isMobile = useIsMobile();
   const [selectedView, setSelectedView] = useState("goals");
   const [selectedYear, setSelectedYear] = useState(2026);
   const [lang, setLang] = useState("en");
-  const t = key => T[lang]?.[key] || T["en"][key] || key;
+  const t = key => T[lang]?.[key] ?? T["en"][key] ?? key;
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);  // idioma del documento para lectores de pantalla / traductores
   const [selectedDepots, setSelectedDepots] = useState([...ALL_DEPOTS]);
   const [highlightDepot, setHighlightDepot] = useState(null);
-  const [nccStationFilter, setNccStationFilter] = useState("ALL");
   const [nccMinDefects, setNccMinDefects] = useState(3);
-  const [lateStationFilter, setLateStationFilter] = useState("ALL");
   const [lateMinDefects, setLateMinDefects] = useState(5);
   const [lateViewMode, setLateViewMode] = useState("combined");
   const [scorecardMinTotal, setScorecardMinTotal] = useState(5);
@@ -2051,274 +2285,179 @@ function DashboardInner() {
   const [flowDefect, setFlowDefect] = useState(null);
   const [flowAttr, setFlowAttr] = useState(null);
   const [flowSite, setFlowSite] = useState(null);
-  const [geoDefectFilter, setGeoDefectFilter] = useState([...GEO_DATA.defectTypes]);
+  const [geoDefectFilter, setGeoDefectFilter] = useState([...GEO_TYPES]);
   const [geoSiteFilter, setGeoSiteFilter] = useState(null);
   const [geoHoveredSite, setGeoHoveredSite] = useState(null);
+  const [focus, setFocus] = useState(null);  // periodo elegido en Scorecard / PIP (compartido entre pestañas; se descarta si sale del rango)
 
-  // Available weeks for selected year
-  const availableWeeks = useMemo(() => {
-    if (selectedYear === "ALL") {
-      const s = new Set();
-      ALL_YEARS.forEach(y => (WEEKS_BY_YEAR[y]||[]).forEach(w => s.add(w)));
-      return [...s].sort((a,b) => weekNum(a) - weekNum(b));
-    }
-    return WEEKS_BY_YEAR[selectedYear] || [];
-  }, [selectedYear]);
+  // ── Catálogo de periodos (año-semana) y selección global ──
+  const periods = useMemo(() => buildPeriods(), []);
+  const yearPeriods = useMemo(() => periods.filter(p => selectedYear === "ALL" || p.year === selectedYear), [periods, selectedYear]);
+  const [range, setRangeState] = useState(null);  // {from, to} claves de periodo; null = todo el año
+  const clampKey = (k, fb) => (k && yearPeriods.some(p => p.key === k)) ? k : fb;
+  const rangeFrom = clampKey(range?.from, yearPeriods[0]?.key);
+  const rangeTo = clampKey(range?.to, yearPeriods[yearPeriods.length - 1]?.key);
+  const setRange = (from, to) => setRangeState(prev => {
+    let f = from || prev?.from || rangeFrom, tt = to || prev?.to || rangeTo;
+    if (parseKey(f).sk > parseKey(tt).sk) { if (from) tt = f; else f = tt; }
+    return { from: f, to: tt };
+  });
+  const changeYear = yr => { setSelectedYear(yr); setRangeState(null); };
+  const skFrom = rangeFrom ? parseKey(rangeFrom).sk : 0, skTo = rangeTo ? parseKey(rangeTo).sk : 0;
+  const periodsInRange = useMemo(() => yearPeriods.filter(p => p.sk >= skFrom && p.sk <= skTo), [yearPeriods, skFrom, skTo]);
+  const scopeKeys = useMemo(() => new Set(periodsInRange.map(p => p.key)), [periodsInRange]);
+  const withYear = selectedYear === "ALL";
+  const inScope = (year, week) => scopeKeys.has(pkey(year, week));
+  const fullFilter = d => inScope(d.year, d.week);
+  const effectiveFrom = rangeFrom ? parseKey(rangeFrom) : null, effectiveTo = rangeTo ? parseKey(rangeTo) : null;
+  const rangeLabel = effectiveFrom && effectiveTo ? `${wkLabel(effectiveFrom.year, effectiveFrom.week, withYear)}–${wkLabel(effectiveTo.year, effectiveTo.week, withYear)}` : "—";
+  const chartLabel = d => wkLabel(d.year, d.week, withYear);
+  const yearLabel = selectedYear === "ALL" ? "2025–2026" : String(selectedYear);
+  const allSelected = selectedDepots.length === ALL_DEPOTS.length;
+  // selecciones locales que dependen de la global: se limpian cuando dejan de ser válidas
+  useEffect(() => { if (highlightDepot && !selectedDepots.includes(highlightDepot)) setHighlightDepot(null); }, [selectedDepots]);
+  useEffect(() => { if (geoSiteFilter && !selectedDepots.includes(geoSiteFilter)) setGeoSiteFilter(null); }, [selectedDepots]);
+  useEffect(() => { if (focus && !scopeKeys.has(focus)) setFocus(null); }, [scopeKeys]);
+  // cobertura de cada fuente dentro del año seleccionado (se muestra bajo los filtros)
+  const coverage = useMemo(() => {
+    const kpiP = yearPeriods.filter(p => p.net || p.kpi.size), drvP = yearPeriods.filter(p => p.drivers), flowP = yearPeriods.filter(p => p.flow);
+    const dailyDays = Object.keys(DAILY).sort();
+    const lastAll = periods[periods.length - 1];
+    const closed = ALL_DEPOTS.map(st => { const last = [...periods].reverse().find(p => p.kpi.has(st)); return last && lastAll && last.sk < lastAll.sk - 4 ? `${st} ${t("stationClosed")} ${wkLabel(last.year, last.week, true)}` : null; }).filter(Boolean);
+    return `${t("covKpi")} ${spanLabel(kpiP)}${closed.length ? ` (${closed.join("; ")})` : ""} · ${t("covDrivers")} ${spanLabel(drvP)} · ${t("covOrders")} ${spanLabel(flowP)} · ${t("covDaily")} ${dailyDays.length ? `${dailyDays[0]} → ${dailyDays[dailyDays.length - 1]}` : "—"}`;
+  }, [yearPeriods, lang]);
 
-  const [weekFrom, setWeekFrom] = useState("W1");
-  const [weekTo, setWeekTo] = useState("W51");
-
-  // Reset week range when year changes
-  const effectiveFrom = availableWeeks.includes(weekFrom) ? weekFrom : (availableWeeks[0] || "W1");
-  const effectiveTo = availableWeeks.includes(weekTo) ? weekTo : (availableWeeks[availableWeeks.length-1] || "W51");
-
-  const yearFilter = d => selectedYear === "ALL" || d.year === selectedYear;
-  const inRange = w => weekNum(w) >= weekNum(effectiveFrom) && weekNum(w) <= weekNum(effectiveTo);
-  const fullFilter = d => yearFilter(d) && inRange(d.week);
-
-  // Filtered data
-  const filteredNetwork = useMemo(() => NETWORK.filter(d => d.late != null && fullFilter(d)), [selectedYear, effectiveFrom, effectiveTo]);
-  const filteredDepotData = useMemo(() => { const o={}; selectedDepots.forEach(d=>{o[d]=(ALL_DEPOT_DATA[d]||[]).filter(fullFilter);}); return o; }, [selectedDepots, selectedYear, effectiveFrom, effectiveTo]);
-
-  // Chart label: add year suffix when showing ALL
-  const chartLabel = d => selectedYear === "ALL" ? `${d.week}'${String(d.year).slice(2)}` : d.week;
-
-  // Network trend for charts
-  const networkChartData = useMemo(() => filteredNetwork.map(d => ({...d, label: chartLabel(d)})).sort((a,b) => sortKey(a.year,a.week) - sortKey(b.year,b.week)), [filteredNetwork, selectedYear]);
-
-  // Combined depot lates for line chart
+  // ── Datos filtrados ──
+  const filteredNetwork = useMemo(() => NETWORK.filter(d => d.late != null && fullFilter(d)).sort((a, b) => sortKey(a.year, a.week) - sortKey(b.year, b.week)), [scopeKeys]);
+  const filteredDepotData = useMemo(() => { const o = {}; selectedDepots.forEach(d => { o[d] = (ALL_DEPOT_DATA[d] || []).filter(fullFilter).sort((a, b) => sortKey(a.year, a.week) - sortKey(b.year, b.week)); }); return o; }, [selectedDepots, scopeKeys]);
+  // Tendencia de red: la línea de red es un benchmark de todas las estaciones; con un subconjunto se añade su media ponderada por pedidos
+  const networkChartData = useMemo(() => filteredNetwork.map(d => ({ ...d, label: chartLabel(d), sel: allSelected ? null : scopeValues(d.year, d.week, selectedDepots, false).late })), [filteredNetwork, withYear, selectedDepots, allSelected]);
   const combinedLates = useMemo(() => {
-    const allRows = [];
-    const seen = new Set();
-    selectedDepots.forEach(depot => {
-      (ALL_DEPOT_DATA[depot]||[]).filter(fullFilter).forEach(d => {
-        const key = `${d.year}-${d.week}`;
-        if (!seen.has(key)) { seen.add(key); allRows.push({year:d.year,week:d.week,sk:sortKey(d.year,d.week)}); }
-      });
-    });
-    NETWORK.filter(fullFilter).forEach(d => {
-      const key = `${d.year}-${d.week}`;
-      if (!seen.has(key)) { seen.add(key); allRows.push({year:d.year,week:d.week,sk:sortKey(d.year,d.week)}); }
-    });
-    allRows.sort((a,b) => a.sk - b.sk);
-    return allRows.map(({year,week}) => {
-      const label = selectedYear === "ALL" ? `${week}'${String(year).slice(2)}` : week;
-      const row = { label };
-      selectedDepots.forEach(depot => {
-        const e = (ALL_DEPOT_DATA[depot]||[]).find(d => d.year===year && d.week===week);
-        row[depot] = e?.late ?? null;
-      });
+    const seen = new Map();
+    selectedDepots.forEach(depot => (ALL_DEPOT_DATA[depot] || []).filter(fullFilter).forEach(d => seen.set(pkey(d.year, d.week), { year: d.year, week: d.week, sk: sortKey(d.year, d.week) })));
+    NETWORK.filter(fullFilter).forEach(d => seen.set(pkey(d.year, d.week), { year: d.year, week: d.week, sk: sortKey(d.year, d.week) }));
+    return [...seen.values()].sort((a, b) => a.sk - b.sk).map(({ year, week }) => {
+      const row = { label: wkLabel(year, week, withYear) };
+      selectedDepots.forEach(depot => { row[depot] = (ALL_DEPOT_DATA[depot] || []).find(d => d.year === year && d.week === week)?.late ?? null; });
       return row;
     });
-  }, [selectedDepots, selectedYear, effectiveFrom, effectiveTo]);
+  }, [selectedDepots, scopeKeys, withYear]);
 
   // ── Upstream vs Controllable: FTFDF = FOND ops-controllable (DSP) + resto (upstream / no controlable) ──
   //    Media de las semanas del rango ponderada por pedidos (PRODUCTIVITY) cuando existen; si no, media simple.
-  const upstreamData = useMemo(() => {
-    const wOrders = (d, r) => (PRODUCTIVITY[d]||[]).find(x => x.year===r.year && x.week===r.week)?.orders || 1;
-    const out = [];
-    selectedDepots.forEach(d => {
-      const rows = (ALL_DEPOT_DATA[d]||[]).filter(r => fullFilter(r) && r.ftfdf!=null && r.fondCtrl!=null);
-      if (!rows.length) return;
-      let wsum=0, f=0, c=0;
-      rows.forEach(r => { const w=wOrders(d,r); wsum+=w; f+=r.ftfdf*w; c+=r.fondCtrl*w; });
-      const total=+(f/wsum).toFixed(2), ctrl=+(c/wsum).toFixed(2);
-      out.push({ depot:d, ctrl, upstream:+Math.max(0,total-ctrl).toFixed(2), total, weeks:rows.length });
-    });
-    return out;
-  }, [selectedDepots, selectedYear, effectiveFrom, effectiveTo]);
-  const allSelected = selectedDepots.length === ALL_DEPOTS.length;
-  const upstreamAgg = useMemo(() => {
-    // agregado de las estaciones seleccionadas, ponderado por pedidos del rango
-    let wsum=0, f=0, c=0;
-    selectedDepots.forEach(d => {
-      (ALL_DEPOT_DATA[d]||[]).filter(r => fullFilter(r) && r.ftfdf!=null && r.fondCtrl!=null).forEach(r => {
-        const w=(PRODUCTIVITY[d]||[]).find(x => x.year===r.year && x.week===r.week)?.orders || 1;
-        wsum+=w; f+=r.ftfdf*w; c+=r.fondCtrl*w;
-      });
-    });
-    if (!wsum) return null;
-    const total=f/wsum, ctrl=c/wsum, up=Math.max(0,total-ctrl);
-    return { total:+total.toFixed(2), ctrl:+ctrl.toFixed(2), upstream:+up.toFixed(2), pct: total>0?Math.round(up/total*100):0 };
-  }, [selectedDepots, selectedYear, effectiveFrom, effectiveTo]);
-  const latestByDepot = useMemo(() => { const o={}; selectedDepots.forEach(d=>{const r=filteredDepotData[d]||[];o[d]=r.length>0?r[r.length-1]:null;}); return o; }, [filteredDepotData,selectedDepots]);
-  const latestWeekLabel = useMemo(() => { const all=Object.values(latestByDepot).filter(Boolean); if (!all.length) return effectiveTo; const best=all.reduce((a,b)=>sortKey(a.year,a.week)>sortKey(b.year,b.week)?a:b); return selectedYear==="ALL"?`${best.week}'${String(best.year).slice(2)}`:best.week; }, [latestByDepot,effectiveTo,selectedYear]);
+  //    Las semanas con FTFDF pero sin FOND OC (sin reparto en la fuente) se muestran como total sin reparto.
+  const upstreamOf = useCallback((depots) => {
+    const wOrders = (d, r) => (PRODUCTIVITY[d] || []).find(x => x.year === r.year && x.week === r.week)?.orders || 1;
+    let wsAll = 0, fAll = 0, wsSplit = 0, fSplit = 0, cSplit = 0, nAll = 0, nSplit = 0;
+    depots.forEach(d => (ALL_DEPOT_DATA[d] || []).filter(r => fullFilter(r) && r.ftfdf != null).forEach(r => {
+      const w = wOrders(d, r); wsAll += w; fAll += r.ftfdf * w; nAll++;
+      if (r.fondCtrl != null) { wsSplit += w; fSplit += r.ftfdf * w; cSplit += r.fondCtrl * w; nSplit++; }
+    }));
+    if (!wsAll) return null;
+    const total = fAll / wsAll;
+    if (!wsSplit) return { total: +total.toFixed(2), ctrl: null, upstream: null, pct: null, weeks: nAll, splitWeeks: 0 };
+    const tSplit = fSplit / wsSplit, ctrl = cSplit / wsSplit, up = Math.max(0, tSplit - ctrl);
+    return { total: +total.toFixed(2), totalSplit: +tSplit.toFixed(2), ctrl: +ctrl.toFixed(2), upstream: +up.toFixed(2), pct: tSplit > 0 ? Math.round(up / tSplit * 100) : 0, weeks: nAll, splitWeeks: nSplit };
+  }, [scopeKeys]);
+  const upstreamData = useMemo(() => selectedDepots.map(d => { const u = upstreamOf([d]); return u ? { depot: d, ...u } : null; }).filter(Boolean), [selectedDepots, upstreamOf]);
+  const upstreamAgg = useMemo(() => upstreamOf(selectedDepots), [selectedDepots, upstreamOf]);
+  const latestByDepot = useMemo(() => { const o = {}; selectedDepots.forEach(d => { const r = filteredDepotData[d] || []; o[d] = r.length > 0 ? r[r.length - 1] : null; }); return o; }, [filteredDepotData, selectedDepots]);
+  const latestP = useMemo(() => { const all = Object.values(latestByDepot).filter(Boolean); if (!all.length) return effectiveTo; return all.reduce((a, b) => sortKey(a.year, a.week) > sortKey(b.year, b.week) ? a : b); }, [latestByDepot, effectiveTo]);
+  const latestWeekLabel = latestP ? wkLabel(latestP.year, latestP.week, withYear) : "—";
 
-  // ── Global-aware week filtering for NCC/Late (both use same W47/25-W7/26 range) ──
-  const defectWeeksFiltered = useMemo(() => NCC_WEEKS.filter(wk => {
-    const [yr, w] = wk.split('-');
-    const wNum = parseInt(w.replace('W',''));
-    const year = parseInt(yr);
-    if (selectedYear !== "ALL" && year !== parseInt(selectedYear)) return false;
-    const fromNum = parseInt(effectiveFrom.replace('W',''));
-    const toNum = parseInt(effectiveTo.replace('W',''));
-    return wNum >= fromNum && wNum <= toNum;
-  }), [selectedYear, effectiveFrom, effectiveTo]);
-
-  // NCC filtered drivers (uses global station + week filter)
-  const nccFiltered = useMemo(() => NCC_DRIVERS.map(d => {
-    const filtTotal = defectWeeksFiltered.reduce((s, wk) => s + (d.w[wk]||0), 0);
-    return {...d, _filtTotal: filtTotal};
-  }).filter(d => {
-    if (!d.stations.some(s => selectedDepots.includes(s))) return false;
-    return d._filtTotal >= nccMinDefects;
-  }).sort((a,b) => b._filtTotal - a._filtTotal), [selectedDepots, nccMinDefects, defectWeeksFiltered]);
-
-  // NCC station trend chart data (filtered by global weeks + stations)
-  const nccTrendData = useMemo(() => defectWeeksFiltered.map(wk => {
-    const label = wk.replace("2025-","'25 ").replace("2026-","'26 ");
-    const row = { label };
-    selectedDepots.forEach(stn => { row[stn] = NCC_STATION_WEEKLY[stn]?.[wk] || 0; });
-    row.total = selectedDepots.reduce((s, stn) => s + (NCC_STATION_WEEKLY[stn]?.[wk]||0), 0);
+  // ── Conductores (NCC / Late / Scorecard): un modelo, conciliado con las pivots por estación ──
+  const DRV = useMemo(() => buildDriverEvents(), []);
+  const defectWeeksFiltered = useMemo(() => periodsInRange.filter(p => p.drivers).map(p => p.key), [periodsInRange]);
+  const drv = useMemo(() => summarizeDrivers(DRV, defectWeeksFiltered, selectedDepots), [DRV, defectWeeksFiltered, selectedDepots]);
+  const wkHead = k => { const p = parseKey(k); return { top: p.week, sub: `'${String(p.year).slice(2)}` }; };
+  const nccFiltered = useMemo(() => drv.ncc.rows.filter(r => r.n >= nccMinDefects), [drv, nccMinDefects]);
+  const lateFiltered = useMemo(() => drv.late.rows.filter(r => r.n >= lateMinDefects), [drv, lateMinDefects]);
+  const nccTrendData = useMemo(() => defectWeeksFiltered.map(k => {
+    const row = { label: wkLabel(parseKey(k).year, parseKey(k).week, true) };
+    selectedDepots.forEach(stn => { row[stn] = NCC_STATION_WEEKLY[stn]?.[k] || 0; });
+    row.total = selectedDepots.reduce((s, stn) => s + (NCC_STATION_WEEKLY[stn]?.[k] || 0), 0);
     return row;
   }), [defectWeeksFiltered, selectedDepots]);
-
-  // Late delivery filtered data (uses global station + week filter)
-  const lateFiltered = useMemo(() => LATE_DRIVERS.map(d => {
-    const filtTotal = defectWeeksFiltered.reduce((s, wk) => s + (d.w[wk]||0), 0);
-    const ratio = d.t > 0 ? d.g / d.t : 0;
-    const filtGt15 = Math.round(filtTotal * ratio);
-    return {...d, _filtTotal: filtTotal, _filtGt15: filtGt15};
-  }).filter(d => {
-    if (!d.s.some(s => selectedDepots.includes(s))) return false;
-    return d._filtTotal >= lateMinDefects;
-  }).sort((a,b) => b._filtTotal - a._filtTotal), [selectedDepots, lateMinDefects, defectWeeksFiltered]);
-
-  const lateTrendData = useMemo(() => defectWeeksFiltered.map(wk => {
-    const label = wk.replace("2025-","'25 ").replace("2026-","'26 ");
-    const row = { label };
-    selectedDepots.forEach(stn => {
-      row[stn+"_late"] = (LATE_STN_WEEKLY[stn]?.[wk]||0) - (LATE_GT15_STN[stn]?.[wk]||0);
-      row[stn+"_gt15"] = LATE_GT15_STN[stn]?.[wk] || 0;
-      row[stn] = LATE_STN_WEEKLY[stn]?.[wk] || 0;
-    });
-    row.total = selectedDepots.reduce((s,stn)=>s+(row[stn]||0),0);
-    row.gt15Total = selectedDepots.reduce((s,stn)=>s+(LATE_GT15_STN[stn]?.[wk]||0),0);
+  const lateTrendData = useMemo(() => defectWeeksFiltered.map(k => {
+    const row = { label: wkLabel(parseKey(k).year, parseKey(k).week, true), key: k };
+    selectedDepots.forEach(stn => { row[stn + "_late"] = (LATE_STN_WEEKLY[stn]?.[k] || 0) - (LATE_GT15_STN[stn]?.[k] || 0); row[stn + "_gt15"] = LATE_GT15_STN[stn]?.[k] || 0; row[stn] = LATE_STN_WEEKLY[stn]?.[k] || 0; });
+    row.total = selectedDepots.reduce((s, stn) => s + (row[stn] || 0), 0);
+    row.gt15Total = selectedDepots.reduce((s, stn) => s + (LATE_GT15_STN[stn]?.[k] || 0), 0);
     return row;
   }), [defectWeeksFiltered, selectedDepots]);
-
-  // ── SCORECARD: Merge NCC + Late by TID (week-filtered) ──
+  // Conciliación cabecera ↔ filas: cabecera = filas mostradas + bajo el mínimo + multi-estación sin repartir + sin fila de conductor
+  const reconcile = (headline, rows, shown, field) => {
+    const exact = r => r[field] - (field === "g" ? r.ug : r.u);
+    const inRows = shown.reduce((s, r) => s + exact(r), 0), attributed = rows.reduce((s, r) => s + exact(r), 0);
+    const unsplit = rows.reduce((s, r) => s + (field === "g" ? r.ug : r.u), 0);
+    return { headline, inRows, belowMin: attributed - inRows, unsplit, remainder: headline - attributed - unsplit };
+  };
+  const nccRec = useMemo(() => reconcile(drv.ncc.headline, drv.ncc.rows, nccFiltered, "n"), [drv, nccFiltered]);
+  const lateRec = useMemo(() => reconcile(drv.late.headline, drv.late.rows, lateFiltered, "n"), [drv, lateFiltered]);
+  const lateRecG = useMemo(() => reconcile(drv.late.headlineG, drv.late.rows, lateFiltered, "g"), [drv, lateFiltered]);
+  const wkRangeLabel = defectWeeksFiltered.length ? spanLabel(defectWeeksFiltered.map(parseKey)) : "—";
+  const worstOf = (table) => { if (selectedDepots.length < 2) return null; const tot = selectedDepots.map(stn => [stn, defectWeeksFiltered.reduce((s, k) => s + (table[stn]?.[k] || 0), 0)]).sort((a, b) => b[1] - a[1]); return tot[0][1] > 0 ? { stn: tot[0][0], val: tot[0][1] } : null; };
+  const nccStats = useMemo(() => { const w = worstOf(NCC_STATION_WEEKLY); return { totalDefects: drv.ncc.headline, driverCount: nccFiltered.length, worstStn: w?.stn || "—", worstVal: w?.val || 0, worstPct: w && drv.ncc.headline ? Math.round(100 * w.val / drv.ncc.headline) : 0, topDriver: nccFiltered[0] || null, wkRange: wkRangeLabel }; }, [drv, nccFiltered, selectedDepots, defectWeeksFiltered]);
+  const lateStats = useMemo(() => {
+    const w = worstOf(LATE_STN_WEEKLY); const total = drv.late.headline, g = drv.late.headlineG;
+    const worstWeek = lateTrendData.reduce((b, r) => r.total > (b?.total || 0) ? r : b, null);
+    const worstWeekStn = worstWeek ? selectedDepots.map(s => [s, worstWeek[s] || 0]).sort((a, b) => b[1] - a[1])[0] : null;
+    const gStn = selectedDepots.map(s => [s, defectWeeksFiltered.reduce((a, k) => a + (LATE_GT15_STN[s]?.[k] || 0), 0)]).sort((a, b) => b[1] - a[1])[0];
+    return { totalDefects: total, gt15Total: g, gt15Pct: total > 0 ? Math.round(g / total * 100) : 0, driverCount: lateFiltered.length, worstStn: w?.stn || "—", worstVal: w?.val || 0, worstPct: w && total ? Math.round(100 * w.val / total) : 0, wkRange: wkRangeLabel, worstWeek, worstWeekStn, gStn };
+  }, [drv, lateFiltered, lateTrendData, selectedDepots, defectWeeksFiltered]);
+  // Driver Scorecard: NCC + Late por conductor (Late incluye los +15; nada se cuenta dos veces)
   const scorecardData = useMemo(() => {
     const map = {};
-    // Add NCC drivers with week-filtered totals
-    NCC_DRIVERS.forEach(d => {
-      const tid = NCC_TID_MAP[d.name] || d.name;
-      const filtNcc = defectWeeksFiltered.reduce((s, wk) => s + (d.w[wk]||0), 0);
-      if (!map[tid]) map[tid] = {name:d.name,loc:d.loc,stations:new Set(d.stations),ncc:0,late:0,gt15:0,nccW:d.w,lateW:{}};
-      map[tid].ncc = filtNcc;
-      map[tid].nccW = d.w;
-      d.stations.forEach(s => map[tid].stations.add(s));
-    });
-    // Add Late drivers with week-filtered totals
-    LATE_DRIVERS.forEach(d => {
-      const name = resolveName(d.tid);
-      const tid = d.tid;
-      const filtTotal = defectWeeksFiltered.reduce((s, wk) => s + (d.w[wk]||0), 0);
-      const ratio = d.t > 0 ? d.g / d.t : 0;
-      const filtGt15 = Math.round(filtTotal * ratio);
-      const filtLate = filtTotal - filtGt15;
-      if (!map[tid]) map[tid] = {name:name,loc:d.s.some(x=>x==="UIT4"||x==="UBA1")?"Roma":"Milano",stations:new Set(d.s),ncc:0,late:0,gt15:0,nccW:{},lateW:{}};
-      map[tid].late = filtLate;
-      map[tid].gt15 = filtGt15;
-      map[tid].lateW = d.w;
-      d.s.forEach(s => map[tid].stations.add(s));
-      if (!map[tid].name || map[tid].name.startsWith('A')) map[tid].name = name;
-    });
-    // Merge matching NCC TIDs
-    NCC_DRIVERS.forEach(d => {
-      const nccTid = NCC_TID_MAP[d.name];
-      if (nccTid && map[nccTid]) {
-        const filtNcc = defectWeeksFiltered.reduce((s, wk) => s + (d.w[wk]||0), 0);
-        map[nccTid].ncc = Math.max(map[nccTid].ncc, filtNcc);
-        if (!map[nccTid].name || map[nccTid].name.startsWith('A')) map[nccTid].name = d.name;
-        map[nccTid].loc = d.loc;
-      }
-    });
-    return Object.entries(map).map(([tid,d])=>{
-      const combined = d.ncc+d.late+d.gt15;
-      return {
-        tid,name:d.name,loc:d.loc,stations:[...d.stations],ncc:d.ncc,late:d.late,gt15:d.gt15,
-        combined,nccW:d.nccW,lateW:d.lateW,
-        severity: d.gt15>15?"CRITICAL":(d.late+d.ncc)>40?"HIGH":(d.late+d.ncc)>20?"MEDIUM":"LOW"
-      };
-    }).sort((a,b)=>b.combined-a.combined);
-  }, [defectWeeksFiltered]);
-
-  const scorecardFiltered = useMemo(() => scorecardData.filter(d => {
-    if (!d.stations.some(s => selectedDepots.includes(s))) return false;
-    return d.combined >= scorecardMinTotal;
-  }), [scorecardData, selectedDepots, scorecardMinTotal]);
-
-  // ── Reactive summary stats (respond to global filters) ──
-  const nccStats = useMemo(() => {
-    const totalDefects = nccTrendData.reduce((s,r)=>s+r.total,0);
-    const driverCount = nccFiltered.length;
-    // Worst station from filtered trend data
-    const stnTotals = {};
-    selectedDepots.forEach(stn => { stnTotals[stn] = nccTrendData.reduce((s,r)=>s+(r[stn]||0),0); });
-    const worstStn = Object.entries(stnTotals).sort((a,b)=>b[1]-a[1])[0] || ["—",0];
-    const worstPct = totalDefects>0 ? Math.round((worstStn[1]/totalDefects)*100) : 0;
-    // Top offender from filtered list
-    const topDriver = nccFiltered[0] || null;
-    const wkRange = defectWeeksFiltered.length>0 ? `${defectWeeksFiltered[0].replace("2025-","").replace("2026-","")}/${defectWeeksFiltered[0].startsWith("2025")?"25":"26"} – ${defectWeeksFiltered[defectWeeksFiltered.length-1].replace("2025-","").replace("2026-","")}/${defectWeeksFiltered[defectWeeksFiltered.length-1].startsWith("2025")?"25":"26"}` : "—";
-    return { totalDefects, driverCount, worstStn: worstStn[0], worstVal: worstStn[1], worstPct, topDriver, wkRange };
-  }, [nccTrendData, nccFiltered, selectedDepots, defectWeeksFiltered]);
-
-  const lateStats = useMemo(() => {
-    const totalDefects = lateTrendData.reduce((s,r)=>s+r.total,0);
-    const gt15Total = lateTrendData.reduce((s,r)=>s+r.gt15Total,0);
-    const gt15Pct = totalDefects>0 ? Math.round((gt15Total/totalDefects)*100) : 0;
-    const driverCount = lateFiltered.length;
-    const stnTotals = {};
-    selectedDepots.forEach(stn => { stnTotals[stn] = lateTrendData.reduce((s,r)=>s+(r[stn]||0),0); });
-    const worstStn = Object.entries(stnTotals).sort((a,b)=>b[1]-a[1])[0] || ["—",0];
-    const worstPct = totalDefects>0 ? Math.round((worstStn[1]/totalDefects)*100) : 0;
-    const wkRange = defectWeeksFiltered.length>0 ? `${defectWeeksFiltered[0].replace("2025-","").replace("2026-","")}/${defectWeeksFiltered[0].startsWith("2025")?"25":"26"} – ${defectWeeksFiltered[defectWeeksFiltered.length-1].replace("2025-","").replace("2026-","")}/${defectWeeksFiltered[defectWeeksFiltered.length-1].startsWith("2025")?"25":"26"}` : "—";
-    return { totalDefects, gt15Total, gt15Pct, driverCount, worstStn: worstStn[0], worstVal: worstStn[1], worstPct, wkRange };
-  }, [lateTrendData, lateFiltered, selectedDepots, defectWeeksFiltered]);
-
+    drv.ncc.rows.forEach(r => { map[r.id] = { tid: r.id, name: r.name, stations: new Set(r.stations), ncc: r.n, lateAll: 0, gt15: 0, est: false, unsplit: r.unsplit }; });
+    drv.late.rows.forEach(r => { const m = (map[r.id] = map[r.id] || { tid: r.id, name: r.name, stations: new Set(), ncc: 0, lateAll: 0, gt15: 0, est: false, unsplit: false }); r.stations.forEach(s => m.stations.add(s)); m.lateAll = r.n; m.gt15 = r.g; m.est = r.est; m.unsplit = m.unsplit || r.unsplit; });
+    return Object.values(map).map(d => {
+      const late = d.lateAll - d.gt15, combined = d.ncc + d.lateAll;
+      const stations = [...d.stations].sort();
+      return { ...d, stations, late, combined, loc: [...new Set(stations.map(s => DEPOT_LABELS[s]))].join("/"), severity: d.gt15 > 15 ? "CRITICAL" : combined > 40 ? "HIGH" : combined > 20 ? "MEDIUM" : "LOW" };
+    }).sort((a, b) => b.combined - a.combined);
+  }, [drv]);
+  const scorecardFiltered = useMemo(() => scorecardData.filter(d => d.combined >= scorecardMinTotal), [scorecardData, scorecardMinTotal]);
   const scStats = useMemo(() => {
-    const nccSum = scorecardFiltered.reduce((s,d)=>s+d.ncc,0);
-    const lateSum = scorecardFiltered.reduce((s,d)=>s+d.late+d.gt15,0);
-    const gt15Sum = scorecardFiltered.reduce((s,d)=>s+d.gt15,0);
-    const dual = scorecardFiltered.filter(d=>d.ncc>0&&d.late>0).length;
-    return { combined: nccSum+lateSum, nccSum, lateSum, gt15Sum, dual, count: scorecardFiltered.length };
-  }, [scorecardFiltered]);
+    const nccSum = scorecardFiltered.reduce((s, d) => s + d.ncc, 0), lateSum = scorecardFiltered.reduce((s, d) => s + d.lateAll, 0), gt15Sum = scorecardFiltered.reduce((s, d) => s + d.gt15, 0);
+    return { combined: nccSum + lateSum, nccSum, lateSum, gt15Sum, dual: scorecardFiltered.filter(d => d.ncc > 0 && d.lateAll > 0).length, count: scorecardFiltered.length,
+             nccHead: drv.ncc.headline, lateHead: drv.late.headline, gHead: drv.late.headlineG, nccAll: scorecardData.reduce((s, d) => s + d.ncc, 0), lateAllSum: scorecardData.reduce((s, d) => s + d.lateAll, 0) };
+  }, [scorecardFiltered, scorecardData, drv]);
+  const histKeys = defectWeeksFiltered.filter(k => !DRV.flowKeys.has(k)), exactKeys = defectWeeksFiltered.filter(k => DRV.flowKeys.has(k));
+  const driverCoverageNote = `${t("driverCoverage")}: ${histKeys.length ? `${spanLabel(histKeys.map(parseKey))} (${t("sourceHistoric").split(":")[1]?.trim() || t("sourceHistoric")})` : ""}${histKeys.length && exactKeys.length ? " · " : ""}${exactKeys.length ? `${spanLabel(exactKeys.map(parseKey))} (${t("sourceOrders").split(":")[1]?.trim() || t("sourceOrders")})` : ""}`;
+  const fmtRec = (r, head) => `${t("reconcile")}: ${t("headlineLbl")} ${head.toLocaleString()} = ${r.inRows.toLocaleString()} ${t("rowsShown")} + ${r.belowMin.toLocaleString()} ${t("belowMin")}${r.unsplit ? ` + ${r.unsplit.toLocaleString()} ${t("multiSplit")}` : ""}${r.remainder > 0 ? ` + ${r.remainder.toLocaleString()} ${t("noDriverRows")}` : r.remainder < 0 ? ` − ${(-r.remainder).toLocaleString()} ${r.unsplit ? t("multiElsewhere") : t("staleRows")}` : ""}`;
 
   // ── Productividad: stops per route (Orders ÷ Routes) con filtros globales ──
-  const prodDepots = useMemo(() => selectedDepots.filter(d => (PRODUCTIVITY[d]||[]).length), [selectedDepots]);
+  const prodDepots = useMemo(() => selectedDepots.filter(d => (PRODUCTIVITY[d] || []).some(fullFilter)), [selectedDepots, scopeKeys]);
+  const prodNoObs = useMemo(() => selectedDepots.filter(d => !prodDepots.includes(d)), [selectedDepots, prodDepots]);
   const sprWeekly = useMemo(() => {
-    const keys = []; const seen = new Set();
-    prodDepots.forEach(d => (PRODUCTIVITY[d]||[]).filter(fullFilter).forEach(r => { const k=`${r.year}-${r.week}`; if(!seen.has(k)){ seen.add(k); keys.push({year:r.year,week:r.week,sk:sortKey(r.year,r.week)}); } }));
-    keys.sort((a,b)=>a.sk-b.sk);
-    return keys.map(({year,week}) => {
-      const row = { label: selectedYear==="ALL" ? `${week}'${String(year).slice(2)}` : week, year, week };
-      let o=0, rt=0;
-      prodDepots.forEach(d => { const e=(PRODUCTIVITY[d]||[]).find(r=>r.year===year&&r.week===week); row[d]= e&&e.routes ? +(e.orders/e.routes).toFixed(2) : null; row[d+"_o"]=e?e.orders:null; row[d+"_r"]=e?e.routes:null; if(e){ o+=e.orders; rt+=e.routes; } });
-      row.network = rt ? +(o/rt).toFixed(2) : null;
+    const keys = new Map();
+    prodDepots.forEach(d => (PRODUCTIVITY[d] || []).filter(fullFilter).forEach(r => keys.set(pkey(r.year, r.week), { year: r.year, week: r.week, sk: sortKey(r.year, r.week) })));
+    return [...keys.values()].sort((a, b) => a.sk - b.sk).map(({ year, week }) => {
+      const row = { label: wkLabel(year, week, withYear), year, week };
+      let o = 0, rt = 0;
+      prodDepots.forEach(d => { const e = (PRODUCTIVITY[d] || []).find(r => r.year === year && r.week === week); row[d] = e && e.routes ? +(e.orders / e.routes).toFixed(2) : null; row[d + "_o"] = e ? e.orders : null; row[d + "_r"] = e ? e.routes : null; if (e) { o += e.orders; rt += e.routes; } });
+      row.network = rt ? +(o / rt).toFixed(2) : null;
       return row;
     });
-  }, [prodDepots, selectedYear, effectiveFrom, effectiveTo]);
+  }, [prodDepots, scopeKeys, withYear]);
   const sprStats = useMemo(() => {
     const out = {};
     prodDepots.forEach(d => {
-      const rows=(PRODUCTIVITY[d]||[]).filter(fullFilter).sort((a,b)=>sortKey(a.year,a.week)-sortKey(b.year,b.week));
-      const vals=rows.filter(r=>r.routes).map(r=>r.orders/r.routes);
-      const last=rows[rows.length-1], prev=rows[rows.length-2];
-      out[d]={ last:last&&last.routes?last.orders/last.routes:null, lastWeek:last?(selectedYear==="ALL"?`${last.week}'${String(last.year).slice(2)}`:last.week):null,
-        prev:prev&&prev.routes?prev.orders/prev.routes:null, avg:vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null,
-        orders:rows.reduce((a,r)=>a+r.orders,0), routes:rows.reduce((a,r)=>a+r.routes,0), target:SPR_TARGET[d]??null };
+      const rows = (PRODUCTIVITY[d] || []).filter(fullFilter).sort((a, b) => sortKey(a.year, a.week) - sortKey(b.year, b.week));
+      const vals = rows.filter(r => r.routes).map(r => r.orders / r.routes);
+      const last = rows[rows.length - 1], prev = rows[rows.length - 2];
+      out[d] = { last: last && last.routes ? last.orders / last.routes : null, lastWeek: last ? wkLabel(last.year, last.week, true) : null,
+        prev: prev && prev.routes ? prev.orders / prev.routes : null, avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
+        orders: rows.reduce((a, r) => a + r.orders, 0), routes: rows.reduce((a, r) => a + r.routes, 0), target: SPR_TARGET[d] ?? null, weeks: rows.length };
     });
     return out;
-  }, [prodDepots, selectedYear, effectiveFrom, effectiveTo]);
-  const sprCell = (val, tgt) => { if(val==null) return {bg:"#ffffff",color:"#d1d5db"}; if(!tgt) return {bg:"#e5e7eb",color:"#111827"}; const r=val/tgt; return r>=0.9?{bg:"#f0fdf4",color:"#15803d"}:r>=0.8?{bg:"#fffbeb",color:"#b45309"}:{bg:"#fef2f2",color:"#b91c1c"}; };
+  }, [prodDepots, scopeKeys]);
+  const sprCell = (val, tgt) => { if (val == null) return { bg: "#ffffff", color: "#9ca3af" }; if (!tgt) return { bg: "#e5e7eb", color: "#111827" }; const r = val / tgt; return r >= 0.9 ? { bg: "#f0fdf4", color: "#15803d" } : r >= 0.8 ? { bg: "#fffbeb", color: "#b45309" } : { bg: "#fef2f2", color: "#b91c1c" }; };
 
   // ── Defect Flow: agrega FLOW_WEEKS según los filtros globales ──
-  const FLOW_LABEL = {late:"_late",late_gt15:"_late15",ftfdf:"_ftfdf",ftpdf:"_ftpdf",pdnr:"_pdnr",fdnr:"_fdnr",ftdc:"_ftdc",item_miss:"_item_miss",item_qual:"_item_dmg"};
+  const FLOW_LABEL = { late: "_late", late_gt15: "_late15", ftfdf: "_ftfdf", ftpdf: "_ftpdf", pdnr: "_pdnr", fdnr: "_fdnr", ftdc: "_ftdc", item_miss: "_item_miss", item_qual: "_item_dmg" };
   const flowData = useMemo(() => {
-    const wf = weekNum(effectiveFrom), wt = weekNum(effectiveTo);
-    const weeks = Object.keys(FLOW_WEEKS).filter(k => { const [y, w] = k.split("-W"); return (selectedYear === "ALL" || +y === selectedYear) && +w >= wf && +w <= wt; })
-      .sort((a, b) => { const [ya, wa] = a.split("-W"), [yb, wb] = b.split("-W"); return (+ya * 100 + +wa) - (+yb * 100 + +wb); });
+    const weeks = Object.keys(FLOW_WEEKS).filter(k => scopeKeys.has(k)).sort((a, b) => parseKey(a).sk - parseKey(b).sk);
     let orders = 0, defOrders = 0, total = 0;
     const byDef = {}, byAttr = {}, sitesBy = {}, drvBy = {};
     weeks.forEach(k => {
@@ -2334,24 +2473,58 @@ function DashboardInner() {
         (drvBy[dk] = drvBy[dk] || {})[tid] = (drvBy[dk]?.[tid] || 0) + n;
       });
     });
-    const defectTypes = Object.entries(byDef).map(([key, count]) => ({ key, label: FLOW_LABEL[key] || "_" + key, count, pct: orders ? +(100 * count / orders).toFixed(2) : 0 })).sort((a, b) => b.count - a.count);
+    const defectTypes = Object.entries(byDef).map(([key, count]) => ({ key, label: FLOW_LABEL[key] || "_" + key, count, pct: orders ? +(100 * count / orders).toFixed(2) : null })).sort((a, b) => b.count - a.count);
     const attributions = {};
     Object.entries(byAttr).forEach(([ak, count]) => { const d = ak.split("|")[0], a = ak.slice(d.length + 1); (attributions[d] = attributions[d] || []).push({ key: ak, label: a, count, sites: sitesBy[ak] }); });
     Object.values(attributions).forEach(l => l.sort((a, b) => b.count - a.count));
     const drivers = {};
     Object.entries(drvBy).forEach(([dk, mm]) => { drivers[dk] = Object.entries(mm).map(([tid, count]) => ({ name: resolveName(tid), count })).sort((a, b) => b.count - a.count); });
-    const fmt = k => { const [y, w] = k.split("-W"); return selectedYear === "ALL" ? `W${w}'${y.slice(2)}` : `W${w}`; };
-    const week = weeks.length === 0 ? "—" : weeks.length === 1 ? `${fmt(weeks[0])} ${selectedYear === "ALL" ? "" : selectedYear}`.trim() : `${fmt(weeks[0])}–${fmt(weeks[weeks.length - 1])} ${selectedYear === "ALL" ? "" : selectedYear}`.trim();
-    const pctDef = orders ? +(100 * defOrders / orders).toFixed(1) : 0;
-    return { weeks, week, ordersTotal: orders, ordersWithDefects: defOrders, pctDef, pctOk: orders ? +(100 - pctDef).toFixed(1) : 0, totalDefects: total, defectTypes, attributions, drivers };
-  }, [selectedDepots, selectedYear, effectiveFrom, effectiveTo]);
+    const week = weeks.length === 0 ? "—" : spanLabel(weeks.map(parseKey));
+    const pctDef = orders ? +(100 * defOrders / orders).toFixed(1) : null;
+    return { weeks, week, ordersTotal: orders, ordersWithDefects: defOrders, pctDef, pctOk: pctDef == null ? null : +(100 - pctDef).toFixed(1), totalDefects: total, defectTypes, attributions, drivers };
+  }, [selectedDepots, scopeKeys]);
   // al cambiar los filtros, la selección del drill-down puede dejar de existir → se limpia
   useEffect(() => { setFlowDefect(null); setFlowAttr(null); setFlowSite(null); }, [flowData]);
 
-  const tabStyle = active => ({background:active?"#111827":"transparent",border:active?"1px solid #111827":"1px solid transparent",color:active?"#ffffff":"#6b7280",borderRadius:6,padding:isMobile?"5px 10px":"6px 14px",cursor:"pointer",fontSize:isMobile?10:11,fontWeight:600,fontFamily:"Arial, Helvetica, sans-serif",transition:"all 0.2s",letterSpacing:0.3,whiteSpace:"nowrap"});
-  const cellStyle = (val,th) => { if(val==null) return {bg:"#ffffff",color:"#d1d5db"}; if(val>th[1]) return {bg:"#fef2f2",color:"#b91c1c"}; if(val>th[0]) return {bg:"#fffbeb",color:"#b45309"}; return {bg:"#f0fdf4",color:"#15803d"}; };
+  // ── Geo View: mismo ámbito (año / semanas / estaciones globales + estación y tipos locales) para cabecera, gráfico, tablas y mapa ──
+  const geo = useMemo(() => {
+    const weeks = Object.keys(FLOW_WEEKS).filter(k => scopeKeys.has(k)).sort((a, b) => parseKey(a).sk - parseKey(b).sk);
+    const sites = {}, attr = {}, drvM = {}, totals = {};
+    weeks.forEach(k => FLOW_WEEKS[k].r.forEach(([d, ai, st, ti, n]) => {
+      if (!selectedDepots.includes(st)) return;
+      (sites[st] = sites[st] || {})[d] = (sites[st][d] || 0) + n;
+      if (geoSiteFilter && st !== geoSiteFilter) return;
+      totals[d] = (totals[d] || 0) + n;
+      const ak = d + "|" + FLOW_ATTR[ai]; attr[ak] = (attr[ak] || 0) + n;
+      const tid = FLOW_TID[ti]; (drvM[tid] = drvM[tid] || {})[d] = (drvM[tid][d] || 0) + n;
+    }));
+    return { weeks, week: weeks.length ? spanLabel(weeks.map(parseKey)) : "—",
+      sites: selectedDepots.filter(s => sites[s]).map(s => ({ key: s, label: DEPOT_LABELS[s], defects: sites[s] })), totals,
+      attributions: Object.entries(attr).map(([ak, c]) => { const d = ak.split("|")[0]; return { defect: d, attribution: ak.slice(d.length + 1), count: c }; }).sort((a, b) => b.count - a.count),
+      drivers: Object.entries(drvM).map(([tid, m]) => ({ tid, name: resolveName(tid), ...m })) };
+  }, [selectedDepots, scopeKeys, geoSiteFilter]);
 
-  const yearLabel = selectedYear === "ALL" ? "2025–2026" : String(selectedYear);
+  // ── Ciclos UIT4 (Roma): detectados en la serie del rango + caso de estudio 2025 fijo ──
+  const uit4Series = useMemo(() => (ALL_DEPOT_DATA.UIT4 || []).filter(r => fullFilter(r) && r.late != null).sort((a, b) => sortKey(a.year, a.week) - sortKey(b.year, b.week)).map(r => ({ ...r, label: chartLabel(r), v: r.late })), [scopeKeys, withYear]);
+  const cyclesInRange = useMemo(() => detectCycles(uit4Series).sort((a, b) => b.rise - a.rise).slice(0, 4).sort((a, b) => sortKey(a.trough.year, a.trough.week) - sortKey(b.trough.year, b.trough.week)), [uit4Series]);
+  const cycles2025 = useMemo(() => detectCycles((ALL_DEPOT_DATA.UIT4 || []).filter(r => r.year === 2025 && r.late != null).sort((a, b) => weekNum(a.week) - weekNum(b.week)).map(r => ({ ...r, label: r.week, v: r.late }))), []);
+
+  const tabStyle = active => ({ background: active ? "#111827" : "transparent", border: active ? "1px solid #111827" : "1px solid transparent", color: active ? "#ffffff" : "#4b5563", borderRadius: 6, padding: isMobile ? "5px 10px" : "6px 14px", cursor: "pointer", fontSize: isMobile ? 10 : 11, fontWeight: 600, fontFamily: "Arial, Helvetica, sans-serif", transition: "all 0.2s", letterSpacing: 0.3, whiteSpace: "nowrap" });
+  const cellStyle = (val, th) => { if (val == null) return { bg: "#ffffff", color: "#9ca3af" }; if (val > th[1]) return { bg: "#fef2f2", color: "#b91c1c" }; if (val > th[0]) return { bg: "#fffbeb", color: "#b45309" }; return { bg: "#f0fdf4", color: "#15803d" }; };
+  const sevLabel = s => t({ CRITICAL: "sevCritical", HIGH: "sevHigh", MEDIUM: "sevMedium", LOW: "sevLow" }[s] || s);
+  const minBtn = (on) => ({ ...pillStyle(on, "#111827", true), padding: "3px 8px", fontSize: 10, fontWeight: 600 });
+
+  // ── Gancho de prueba (sólo con ?debug=1 o localStorage.dsp_debug = "1"): fija filtros y lee el estado sin pasar por la UI ──
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const on = window.location.search.includes("debug=1") || (() => { try { return localStorage.getItem("dsp_debug") === "1"; } catch { return false; } })();
+    if (!on) return;
+    window.__dsp = {
+      set: ({ view, year, from, to, stations, lang: l }) => { if (view) setSelectedView(view); if (year !== undefined) { setSelectedYear(year); setRangeState(null); } if (stations) setSelectedDepots(stations); if (from || to) setRangeState({ from: from || null, to: to || null }); if (l) setLang(l); },
+      state: () => ({ view: selectedView, year: selectedYear, from: rangeFrom, to: rangeTo, stations: selectedDepots, periods: periodsInRange.map(p => p.key), lang }),
+      periods: () => periods.map(p => ({ key: p.key, net: p.net, kpi: [...p.kpi], drivers: p.drivers, flow: p.flow, prod: [...p.prod], daily: [...p.daily] })),
+    };
+  }, [selectedView, selectedYear, rangeFrom, rangeTo, selectedDepots, periodsInRange, lang]);
 
   return (
     <div style={{background:"#f3f4f6",color:"#111827",minHeight:"100vh",fontFamily:"Arial, Helvetica, sans-serif"}}>
@@ -2361,25 +2534,25 @@ function DashboardInner() {
           <div>
             <div style={{fontSize:isMobile?9:10,fontWeight:600,color:"#d97706",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:2,textTransform:"uppercase",marginBottom:isMobile?4:6}}>{t("brand")}</div>
             <h1 style={{fontSize:isMobile?20:26,fontWeight:800,color:"#111827",margin:0,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:"-0.03em",lineHeight:1.1}}>{t("title")}</h1>
-            <div style={{fontSize:isMobile?10:12,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:isMobile?4:6}}>{effectiveFrom}–{effectiveTo} / {yearLabel}</div>
+            <div data-kpi="header-range" style={{fontSize:isMobile?10:12,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:isMobile?4:6}}>{rangeLabel} / {yearLabel} · {periodsInRange.length} {t("periods")}</div>
           </div>
           <div style={{display:"flex",gap:10,alignItems:"flex-start",width:isMobile?"100%":"auto",justifyContent:isMobile?"space-between":"flex-end"}}>
-            <div style={{display:"flex",gap:2,background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:6,padding:2}}>
-              {LANGS.map(l=>(<button key={l.code} onClick={()=>setLang(l.code)} style={{background:lang===l.code?"#e5e7eb":"transparent",border:"none",color:lang===l.code?"#111827":"#9ca3af",borderRadius:4,padding:"4px 8px",cursor:"pointer",fontSize:9,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:0.5,transition:"all 0.15s"}}>{l.label}</button>))}
+            <div role="group" aria-label={t("ariaLang")} style={{display:"flex",gap:2,background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:6,padding:2}}>
+              {LANGS.map(l=>(<button key={l.code} className="dsp-pill" aria-pressed={lang===l.code} lang={l.code} onClick={()=>setLang(l.code)} style={{background:lang===l.code?"#e5e7eb":"transparent",border:"none",color:lang===l.code?"#111827":"#4b5563",borderRadius:4,padding:"4px 8px",cursor:"pointer",fontSize:9,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:0.5,transition:"all 0.15s"}}>{l.label}</button>))}
             </div>
             <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,padding:isMobile?"8px 12px":"10px 16px",textAlign:"right"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:4}}>{t("latestInRange")}</div>
-              <div style={{fontSize:isMobile?18:22,fontWeight:800,color:"#d97706",fontFamily:"Arial, Helvetica, sans-serif"}}>{latestWeekLabel}</div>
+              <div data-kpi="latest-in-range" style={{fontSize:isMobile?18:22,fontWeight:800,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif"}}>{latestWeekLabel}</div>
               <div style={{fontSize:isMobile?9:10,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedDepots.length} {t("stations")}</div>
             </div>
           </div>
         </div>
-        <div style={{display:"flex",gap:4,marginTop:isMobile?14:18,overflowX:isMobile?"auto":"visible",flexWrap:isMobile?"nowrap":"wrap",paddingBottom:isMobile?4:0,WebkitOverflowScrolling:"touch"}}>
+        <div role="group" aria-label={t("ariaTabs")} style={{display:"flex",gap:4,marginTop:isMobile?14:18,overflowX:isMobile?"auto":"visible",flexWrap:isMobile?"nowrap":"wrap",paddingBottom:isMobile?4:0,WebkitOverflowScrolling:"touch"}}>
           {[{key:"goals",l:"tabGoals"},{key:"pip",l:"tabPip"},{key:"overview",l:"tabOverview"},{key:"depots",l:"tabDepots"},{key:"upstream",l:"tabUpstream"},{key:"cycles",l:"tabCycles"},{key:"ncc",l:"tabNcc"},{key:"late",l:"tabLate"},{key:"scorecard",l:"tabScorecard"},{key:"productivity",l:"tabProductivity"},{key:"flow",l:"tabFlow"},{key:"geo",l:"tabGeo"}].map(tab=>{
             const isSpecial = tab.key==="goals"||tab.key==="pip"||tab.key==="ncc"||tab.key==="late"||tab.key==="scorecard"||tab.key==="productivity"||tab.key==="flow"||tab.key==="geo";
             const isActive = selectedView===tab.key;
             const specialColors = tab.key==="goals"?{bg:"#111827",border:"#111827",text:"#ffffff",dot:"#2a78d6"}:tab.key==="pip"?{bg:"#fef2f2",border:"#dc2626",text:"#b91c1c",dot:"#dc2626"}:tab.key==="ncc"?{bg:"#fff7ed",border:"#ea580c",text:"#ea580c",dot:"#ea580c"}:tab.key==="late"?{bg:"#eef2ff",border:"#4f46e5",text:"#4338ca",dot:"#4f46e5"}:tab.key==="productivity"?{bg:"#fffbeb",border:"#d97706",text:"#b45309",dot:"#d97706"}:tab.key==="flow"?{bg:"#f0fdfa",border:"#0f766e",text:"#0f766e",dot:"#0f766e"}:tab.key==="geo"?{bg:"#f5f3ff",border:"#7c3aed",text:"#6d28d9",dot:"#7c3aed"}:{bg:"#f0fdf4",border:"#16a34a",text:"#15803d",dot:"#16a34a"};
-            return(<button key={tab.key} onClick={()=>setSelectedView(tab.key)} style={{...tabStyle(isActive),
+            return(<button key={tab.key} className="dsp-pill" data-tab={tab.key} aria-pressed={isActive} onClick={()=>setSelectedView(tab.key)} style={{...tabStyle(isActive),
               ...(isSpecial&&isActive?{background:specialColors.bg,borderColor:specialColors.border,color:specialColors.text}:{})
             }}>{isSpecial&&<span style={{display:"inline-block",width:6,height:6,borderRadius:"50%",background:isActive?specialColors.dot:(specialColors.dot+"60"),marginRight:5,verticalAlign:"middle"}}/>}{t(tab.l)}</button>);
           })}
@@ -2387,22 +2560,23 @@ function DashboardInner() {
       </div>
 
       {/* FILTER BAR */}
-      <FilterBar selectedYear={selectedYear} setSelectedYear={yr=>{setSelectedYear(yr);const wks=yr==="ALL"?[...new Set(ALL_YEARS.flatMap(y=>WEEKS_BY_YEAR[y]||[]))].sort((a,b)=>weekNum(a)-weekNum(b)):WEEKS_BY_YEAR[yr]||[];if(wks.length){setWeekFrom(wks[0]);setWeekTo(wks[wks.length-1]);}}} selectedDepots={selectedDepots} setSelectedDepots={setSelectedDepots} weekFrom={effectiveFrom} setWeekFrom={setWeekFrom} weekTo={effectiveTo} setWeekTo={setWeekTo} availableWeeks={availableWeeks} t={t} isMobile={isMobile} />
+      <FilterBar selectedYear={selectedYear} setSelectedYear={changeYear} selectedDepots={selectedDepots} setSelectedDepots={setSelectedDepots} rangeFrom={rangeFrom} rangeTo={rangeTo} setRange={setRange} yearPeriods={yearPeriods} periodsInRange={periodsInRange} withYear={withYear} coverage={coverage} t={t} isMobile={isMobile} />
 
       <div style={{padding:isMobile?"16px":"24px 32px"}}>
         {/* OVERVIEW */}
         {selectedView==="goals"&&(
-          <ScorecardTab selectedDepots={selectedDepots} allSelected={allSelected} selectedYear={selectedYear} availableWeeks={availableWeeks} effectiveFrom={effectiveFrom} effectiveTo={effectiveTo} t={t} isMobile={isMobile} lang={lang} />
+          <ScorecardTab selectedDepots={selectedDepots} allSelected={allSelected} yearPeriods={yearPeriods} periodsInRange={periodsInRange} withYear={withYear} focus={focus} setFocus={setFocus} t={t} isMobile={isMobile} lang={lang} />
         )}
         {selectedView==="pip"&&(
-          <PipTab selectedDepots={selectedDepots} allSelected={allSelected} selectedYear={selectedYear} effectiveFrom={effectiveFrom} effectiveTo={effectiveTo} t={t} isMobile={isMobile} lang={lang} />
+          <PipTab selectedDepots={selectedDepots} allSelected={allSelected} periodsInRange={periodsInRange} withYear={withYear} focus={focus} setFocus={setFocus} t={t} isMobile={isMobile} lang={lang} />
         )}
         {selectedView==="overview"&&(<>
           <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":selectedDepots.length===1?"1fr":"repeat(2,1fr)",gap:12,marginBottom:24}}>
-            {selectedDepots.map(d=>(<DepotCard key={d} depot={d} weekData={filteredDepotData[d]||[]}/>))}
+            {selectedDepots.map(d=>(<DepotCard key={d} depot={d} weekData={filteredDepotData[d]||[]} t={t} latestP={latestP}/>))}
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:24}}>
-            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 16px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("networkLate")} — {effectiveFrom} → {effectiveTo} / {yearLabel}</h3>
+            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 4px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("networkLate")} — {rangeLabel} / {yearLabel}</h3>
+            <div data-kpi="ov-benchmark" style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:12}}>{allSelected ? t("benchmarkNet") : `${t("benchmarkNet")} · ${t("selectedWeighted")}: ${selectedDepots.join(", ")}`}</div>
             <ResponsiveContainer width="100%" height={isMobile?180:220}>
               <AreaChart data={networkChartData} margin={{top:5,right:isMobile?10:20,bottom:5,left:0}}>
                 <defs><linearGradient id="lateGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#dc2626" stopOpacity={0.2}/><stop offset="95%" stopColor="#dc2626" stopOpacity={0}/></linearGradient></defs>
@@ -2410,16 +2584,18 @@ function DashboardInner() {
                 <XAxis dataKey="label" tick={{fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}} interval={Math.max(0,Math.floor(networkChartData.length/12))}/>
                 <YAxis tick={{fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}} tickFormatter={v=>`${v}%`}/>
                 <Tooltip content={<ChartTooltip/>}/><ReferenceLine y={2.4} stroke="#e5e7eb" strokeDasharray="4 4" label={{value:t("w4Baseline"),fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}}/>
-                <Area type="monotone" dataKey="late" stroke="#dc2626" strokeWidth={2} fill="url(#lateGrad)" name="Late +15" dot={{r:2,fill:"#dc2626"}} connectNulls/>
+                <Area type="monotone" dataKey="late" stroke="#dc2626" strokeWidth={2} fill="url(#lateGrad)" name={`${t("latePlus15")} · ${t("benchmarkNet")}`} dot={{r:2,fill:"#dc2626"}} connectNulls/>
+                {!allSelected && <Area type="monotone" dataKey="sel" stroke="#2563eb" strokeWidth={2} fill="none" name={`${t("latePlus15")} · ${selectedDepots.join("+")}`} dot={{r:2,fill:"#2563eb"}} connectNulls/>}
               </AreaChart>
             </ResponsiveContainer>
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px"}}>
-            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 14px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{latestWeekLabel} {t("perfHeatmap")}</h3>
+            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 4px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("heatmapTitle")} — {rangeLabel} / {yearLabel}</h3>
+            <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:12,lineHeight:1.5}}>{t("heatmapNote")}</div>
             <div style={{overflowX:"auto"}}>
               <table style={{width:"100%",borderCollapse:"separate",borderSpacing:3}}>
-                <thead><tr>{[t("depot"),t("week"),t("latePlus15"),t("fondCtrl"),t("ftfdf"),t("ftpdf"),t("pdnr"),t("fdnr"),t("pp"),t("status")].map((h,hi)=>(<th key={h} style={{padding:"8px",fontSize:8,color:"#9ca3af",textAlign:hi===0?"left":"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{h}</th>))}</tr></thead>
-                <tbody>{selectedDepots.map(depot=>{const d=latestByDepot[depot];const cfg=getStatusConfig(d);const wkLabel=d?(selectedYear==="ALL"?`${d.week}'${String(d.year).slice(2)}`:d.week):"—";const cells=[{val:d?.late,th:[2.5,5]},{val:d?.fondCtrl,th:[0.7,1.2]},{val:d?.ftfdf,th:[2,3]},{val:d?.ftpdf,th:[1,1.5]},{val:d?.pdnr,th:[0.5,0.8]},{val:d?.fdnr,th:[0.15,0.3]},{val:d?.pondPP,th:[0.5,0.9]}];return(<tr key={depot}><td style={{padding:"8px",fontSize:12,fontWeight:700,color:DEPOT_COLORS[depot],fontFamily:"Arial, Helvetica, sans-serif"}}>{depot}</td><td style={{padding:"8px",fontSize:10,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif"}}>{wkLabel}</td>{cells.map((c,i)=>{const s=cellStyle(c.val,c.th);return(<td key={i} style={{padding:"7px 6px",fontSize:11,fontWeight:600,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",borderRadius:4,background:s.bg,color:s.color}}>{c.val!=null?`${c.val}%`:"—"}</td>);})}<td style={{padding:"7px 8px",textAlign:"center"}}><span style={{fontSize:8,fontWeight:700,color:cfg.text,background:`${cfg.border}18`,padding:"2px 8px",borderRadius:4,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1}}>{cfg.label}</span></td></tr>);})}</tbody>
+                <thead><tr>{[t("depot"),t("lastObserved"),t("latePlus15"),t("fondCtrl"),t("ftfdf"),t("ftpdf"),t("pdnr"),t("fdnr"),t("pp"),t("status")].map((h,hi)=>(<th key={h} scope="col" style={{padding:"8px",fontSize:8,color:"#6b7280",textAlign:hi===0?"left":"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{h}</th>))}</tr></thead>
+                <tbody>{selectedDepots.map(depot=>{const d=latestByDepot[depot];const cfg=getStatusConfig(d);const age=d&&latestP?weeksBetween(d,latestP):null;const cells=[{val:d?.late,th:[2.5,5]},{val:d?.fondCtrl,th:[0.7,1.2]},{val:d?.ftfdf,th:[2,3]},{val:d?.ftpdf,th:[1,1.5]},{val:d?.pdnr,th:[0.5,0.8]},{val:d?.fdnr,th:[0.15,0.3]},{val:d?.pondPP,th:[0.5,0.9]}];return(<tr key={depot} data-row="hm" data-depot={depot} data-week={d?pkey(d.year,d.week):""} data-age={age??""}><td style={{padding:"8px",fontSize:12,fontWeight:700,color:DEPOT_COLORS[depot],fontFamily:"Arial, Helvetica, sans-serif"}}>{depot}</td><td style={{padding:"8px",fontSize:10,color:age>0?"#b45309":"#6b7280",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap"}}>{d?wkLabel(d.year,d.week,true):"—"}{age>0?<div style={{fontSize:8}}>{t("weeksBefore").replace("{n}",age)}</div>:age===0?<div style={{fontSize:8,color:"#15803d"}}>{t("latestLbl")}</div>:null}</td>{cells.map((c,i)=>{const s=cellStyle(c.val,c.th);return(<td key={i} style={{padding:"7px 6px",fontSize:11,fontWeight:600,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",borderRadius:4,background:s.bg,color:s.color}}>{c.val!=null?`${c.val}%`:"—"}</td>);})}<td style={{padding:"7px 8px",textAlign:"center"}}><span style={{fontSize:8,fontWeight:700,color:cfg.text,background:`${cfg.border}18`,padding:"2px 8px",borderRadius:4,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1}}>{t(cfg.key)}</span></td></tr>);})}</tbody>
               </table>
             </div>
           </div>
@@ -2429,10 +2605,10 @@ function DashboardInner() {
         {selectedView==="depots"&&(<>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:24}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
-              <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:0,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>Late +15 by Depot — {yearLabel}</h3>
-              <div style={{display:"flex",gap:4}}>
-                <button onClick={()=>setHighlightDepot(null)} style={{...tabStyle(!highlightDepot),padding:"3px 8px",fontSize:9}}>All</button>
-                {selectedDepots.map(d=>(<button key={d} onClick={()=>setHighlightDepot(highlightDepot===d?null:d)} style={{background:highlightDepot===d?`${DEPOT_COLORS[d]}22`:"transparent",border:highlightDepot===d?`1px solid ${DEPOT_COLORS[d]}40`:"1px solid transparent",color:highlightDepot===d?DEPOT_COLORS[d]:"#9ca3af",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:9,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif"}}>{d}</button>))}
+              <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:0,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("lateByDepot")} — {rangeLabel} / {yearLabel}</h3>
+              <div role="group" aria-label={t("lateByDepot")} style={{display:"flex",gap:4,flexWrap:"wrap"}}>
+                <button className="dsp-pill" aria-pressed={!highlightDepot} onClick={()=>setHighlightDepot(null)} style={{...tabStyle(!highlightDepot),padding:"3px 8px",fontSize:9,border:!highlightDepot?"1px solid #111827":"1px solid #9ca3af"}}>{t("all")}</button>
+                {selectedDepots.map(d=>(<button key={d} className="dsp-pill" aria-pressed={highlightDepot===d} onClick={()=>setHighlightDepot(highlightDepot===d?null:d)} style={{...pillStyle(highlightDepot===d,DEPOT_COLORS[d]),padding:"3px 8px",fontSize:9}}>{d}</button>))}
               </div>
             </div>
             <ResponsiveContainer width="100%" height={isMobile?220:300}>
@@ -2450,12 +2626,12 @@ function DashboardInner() {
           </div>
           <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr 1fr",gap:16}}>
             <div style={{background:"#f0fdf4",border:"1px solid #16a34a30",borderRadius:10,padding:"18px"}}>
-              <h3 style={{fontSize:11,fontWeight:700,color:"#15803d",margin:"0 0 12px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>● Tier 1 — Performing</h3>
-              {["UIT1","UIT7"].filter(d=>selectedDepots.includes(d)).map(d=>{const l=latestByDepot[d];return(<div key={d} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid #16a34a15"}}><span style={{fontSize:13,fontWeight:700,color:DEPOT_COLORS[d],fontFamily:"Arial, Helvetica, sans-serif"}}>{d}</span><span style={{fontSize:15,fontWeight:800,color:"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{l?.late!=null?`${l.late}%`:"—"}</span></div>);})}
+              <h3 style={{fontSize:11,fontWeight:700,color:"#15803d",margin:"0 0 12px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>● {t("tier1")} <span style={{fontWeight:400,textTransform:"none",color:"#6b7280"}}>· {t("lastObserved")}</span></h3>
+              {["UIT1","UIT7"].filter(d=>selectedDepots.includes(d)).map(d=>{const l=latestByDepot[d];return(<div key={d} style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",padding:"8px 0",borderBottom:"1px solid #16a34a15"}}><span style={{fontSize:13,fontWeight:700,color:DEPOT_COLORS[d],fontFamily:"Arial, Helvetica, sans-serif"}}>{d} <span style={{fontSize:9,fontWeight:400,color:"#6b7280"}}>{l?wkLabel(l.year,l.week,true):""}</span></span><span style={{fontSize:15,fontWeight:800,color:"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{l?.late!=null?`${l.late}%`:"—"}</span></div>);})}
             </div>
             <div style={{background:"#fef2f2",border:"1px solid #dc262630",borderRadius:10,padding:"18px"}}>
-              <h3 style={{fontSize:11,fontWeight:700,color:"#b91c1c",margin:"0 0 12px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>◆ Tier 2 — Structural</h3>
-              {["UIT4","UBA1","UIL7"].filter(d=>selectedDepots.includes(d)).map(d=>{const l=latestByDepot[d];return(<div key={d} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid #dc262615"}}><span style={{fontSize:13,fontWeight:700,color:DEPOT_COLORS[d],fontFamily:"Arial, Helvetica, sans-serif"}}>{d}</span><span style={{fontSize:15,fontWeight:800,color:"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif"}}>{l?.late!=null?`${l.late}%`:"—"}</span></div>);})}
+              <h3 style={{fontSize:11,fontWeight:700,color:"#b91c1c",margin:"0 0 12px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>◆ {t("tier2")} <span style={{fontWeight:400,textTransform:"none",color:"#6b7280"}}>· {t("lastObserved")}</span></h3>
+              {["UIT4","UBA1","UIL7"].filter(d=>selectedDepots.includes(d)).map(d=>{const l=latestByDepot[d];return(<div key={d} style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",padding:"8px 0",borderBottom:"1px solid #dc262615"}}><span style={{fontSize:13,fontWeight:700,color:DEPOT_COLORS[d],fontFamily:"Arial, Helvetica, sans-serif"}}>{d} <span style={{fontSize:9,fontWeight:400,color:"#6b7280"}}>{l?wkLabel(l.year,l.week,true):""}</span></span><span style={{fontSize:15,fontWeight:800,color:"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif"}}>{l?.late!=null?`${l.late}%`:"—"}</span></div>);})}
             </div>
           </div>
         </>)}
@@ -2463,8 +2639,12 @@ function DashboardInner() {
         {/* UPSTREAM */}
         {selectedView==="upstream"&&(<>
           <div style={{background:"linear-gradient(135deg,#fffbeb 0%,#ffffff 100%)",border:"1px solid #d9770630",borderRadius:10,padding:"24px 28px",marginBottom:24,textAlign:"center"}}>
-            <div style={{fontSize:10,color:"#d97706",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:2,textTransform:"uppercase",marginBottom:8}}>{allSelected?t("networkFtfdf"):`FTFDF — ${selectedDepots.join(", ")}`} — {effectiveFrom}{effectiveFrom!==effectiveTo?`–${effectiveTo}`:""} / {yearLabel}</div>
-            {upstreamAgg ? (
+            <div style={{fontSize:10,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:2,textTransform:"uppercase",marginBottom:8}}>{allSelected?t("networkFtfdf"):`FTFDF — ${selectedDepots.join(", ")}`} — {rangeLabel} / {yearLabel}</div>
+            {upstreamAgg && upstreamAgg.ctrl == null ? (
+            <div data-kpi="up-nosplit" style={{fontSize:12,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif",padding:"6px 0",lineHeight:1.6}}>
+              <div><span style={{fontSize:28,fontWeight:800,color:"#4b5563"}}>{upstreamAgg.total}%</span> <span style={{fontSize:10,color:"#6b7280"}}>FTFDF {t("total").toLowerCase()}</span></div>
+              <div style={{fontSize:10,color:"#b45309"}}>{t("ftfdfNoSplit").replace("{v}",upstreamAgg.total).replace("{n}",upstreamAgg.weeks)}</div>
+            </div>) : upstreamAgg ? (
             <div style={{display:"flex",justifyContent:"center",alignItems:"baseline",gap:isMobile?12:20,flexWrap:"wrap"}}>
               <div><div style={{fontSize:isMobile?28:40,fontWeight:800,color:"#d97706",fontFamily:"Arial, Helvetica, sans-serif"}}>{upstreamAgg.pct}%</div><div style={{fontSize:10,color:"#92400e",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("upstream")}</div></div>
               <div style={{fontSize:20,color:"#9ca3af"}}>|</div>
@@ -2473,152 +2653,179 @@ function DashboardInner() {
               <div><div style={{fontSize:22,fontWeight:700,color:"#16a34a",fontFamily:"Arial, Helvetica, sans-serif"}}>{upstreamAgg.ctrl}%</div><div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("dspCtrl")}</div></div>
               <div style={{fontSize:14,color:"#9ca3af"}}>+</div>
               <div><div style={{fontSize:22,fontWeight:700,color:"#dc2626",fontFamily:"Arial, Helvetica, sans-serif"}}>{upstreamAgg.upstream}%</div><div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("upstream")}</div></div>
-            </div>) : <div style={{fontSize:11,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif",padding:"10px 0"}}>— no FTFDF data in range —</div>}
+            </div>) : <div data-kpi="up-empty" style={{fontSize:11,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif",padding:"10px 0"}}>— {t("noFtfdf")} —</div>}
+            {upstreamAgg && upstreamAgg.ctrl != null && upstreamAgg.splitWeeks < upstreamAgg.weeks && <div style={{fontSize:10,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif",marginTop:6}}>{t("ftfdfPartialSplit").replace("{n}",upstreamAgg.weeks-upstreamAgg.splitWeeks).replace("{m}",upstreamAgg.weeks)} · FTFDF {t("total").toLowerCase()} {upstreamAgg.total}%</div>}
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:24}}>
-            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 16px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("ftfdfBreakdown")} — {effectiveFrom}{effectiveFrom!==effectiveTo?`–${effectiveTo}`:""} / {yearLabel}</h3>
+            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 16px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("ftfdfBreakdown")} — {rangeLabel} / {yearLabel}</h3>
             <ResponsiveContainer width="100%" height={isMobile?220:280}>
               <BarChart data={upstreamData} margin={{top:5,right:isMobile?10:30,bottom:5,left:0}} barSize={isMobile?28:40}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb"/>
                 <XAxis dataKey="depot" tick={{fill:"#4b5563",fontSize:12,fontFamily:"Arial, Helvetica, sans-serif",fontWeight:700}} axisLine={{stroke:"#e5e7eb"}}/>
                 <YAxis tick={{fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}} tickFormatter={v=>`${v}%`}/>
                 <Tooltip content={<ChartTooltip/>}/>
-                <Bar dataKey="ctrl" stackId="a" fill="#16a34a" name="DSP Controllable"/>
-                <Bar dataKey="upstream" stackId="a" fill="#dc2626" name="Upstream / non-controllable" radius={[4,4,0,0]} opacity={0.7}/>
+                <Bar dataKey="ctrl" stackId="a" fill="#16a34a" name={t("dspControllable")}/>
+                <Bar dataKey="upstream" stackId="a" fill="#dc2626" name={t("upstreamNonCtrl")} radius={[4,4,0,0]} opacity={0.7}/>
+                <Bar dataKey={r=>r.ctrl==null?r.total:null} stackId="a" fill="#9ca3af" name={`FTFDF ${t("total").toLowerCase()} (no FOND split)`} radius={[4,4,0,0]} opacity={0.6}/>
               </BarChart>
             </ResponsiveContainer>
-            <div style={{marginTop:10,fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>DSP controllable = FOND ops-controllable. Upstream / non-controllable = FTFDF − FOND ops-controllable (customer-caused FOND, PSC, FDNR, FTDC). Values are averages over the selected weeks, weighted by orders.</div>
+            {upstreamData.some(r=>r.ctrl==null) && <div style={{fontSize:10,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif",marginTop:6}}>{upstreamData.filter(r=>r.ctrl==null).map(r=>`${r.depot}: FTFDF ${r.total}% (${r.weeks} ${t("weeksN")}, no FOND split)`).join(" · ")}</div>}
+            <div style={{marginTop:10,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>{t("upstreamNote")}</div>
           </div>
         </>)}
 
         {/* UIT4 CYCLES */}
         {selectedView==="cycles"&&(<>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:24}}>
-            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 16px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>UIT4 Lates — {yearLabel}</h3>
-            {(()=>{const d=(ALL_DEPOT_DATA.UIT4||[]).filter(fullFilter).sort((a,b)=>sortKey(a.year,a.week)-sortKey(b.year,b.week)).map(r=>({...r,label:chartLabel(r)}));return(
+            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 4px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("cyclesTitle")} — {rangeLabel} / {yearLabel}</h3>
+            <div style={{fontSize:9,color:allSelected?"#6b7280":"#b45309",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:12}}>{t("cyclesRomeOnly")}{!selectedDepots.includes("UIT4")?` — (${t("station")}: ${selectedDepots.join(", ")})`:""}</div>
+            {(()=>{const d=uit4Series;return(
             <ResponsiveContainer width="100%" height={isMobile?220:300}>
               <ComposedChart data={d} margin={{top:10,right:isMobile?10:20,bottom:5,left:0}}>
                 <defs><linearGradient id="uit4Grad" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#2563eb" stopOpacity={0.25}/><stop offset="95%" stopColor="#2563eb" stopOpacity={0}/></linearGradient></defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb"/>
                 <XAxis dataKey="label" tick={{fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}} interval={2}/>
-                <YAxis tick={{fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}} tickFormatter={v=>`${v}%`} domain={[0,8]}/>
+                <YAxis tick={{fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}} tickFormatter={v=>`${v}%`} domain={[0,"auto"]}/>
                 <Tooltip content={<ChartTooltip/>}/><ReferenceLine y={2.11} stroke="#16a34a" strokeDasharray="4 4" label={{value:t("w4Baseline"),fill:"#16a34a",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}}/>
                 <Area type="monotone" dataKey="late" stroke="#2563eb" strokeWidth={2.5} fill="url(#uit4Grad)" name="UIT4 Late +15" dot={{r:3,fill:"#2563eb"}} connectNulls/>
               </ComposedChart>
             </ResponsiveContainer>);})()}
           </div>
-          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:12,marginBottom:24}}>
-            {CYCLES.map(c=>(<div key={c.id} style={{background:c.id===4?"#fef2f2":"#ffffff",border:`1px solid ${c.id===4?"#dc262640":"#e5e7eb"}`,borderRadius:10,padding:"16px",textAlign:"center"}}>
-              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,marginBottom:8}}>CYCLE {c.id}</div>
+          {(()=>{const Card=({c,i,last,tag})=>(<div data-row={tag} data-trough={pkey(c.trough.year,c.trough.week)} data-peak={pkey(c.peak.year,c.peak.week)} data-rise={c.rise} style={{background:last?"#fef2f2":"#ffffff",border:`1px solid ${last?"#dc262640":"#e5e7eb"}`,borderRadius:10,padding:"16px",textAlign:"center"}}>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,marginBottom:8}}>{t("cycleLbl")} {i+1}</div>
               <div style={{display:"flex",justifyContent:"center",alignItems:"center",gap:8,marginBottom:8}}>
-                <div><div style={{fontSize:8,color:"#16a34a",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("trough")}</div><div style={{fontSize:16,fontWeight:800,color:"#16a34a",fontFamily:"Arial, Helvetica, sans-serif"}}>{c.troughVal}%</div><div style={{fontSize:8,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{c.trough}</div></div>
+                <div><div style={{fontSize:8,color:"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("trough")}</div><div style={{fontSize:16,fontWeight:800,color:"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{c.trough.v}%</div><div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{wkLabel(c.trough.year,c.trough.week,true)}</div></div>
                 <div style={{fontSize:16,color:"#9ca3af"}}>→</div>
-                <div><div style={{fontSize:8,color:"#dc2626",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("peak")}</div><div style={{fontSize:16,fontWeight:800,color:"#dc2626",fontFamily:"Arial, Helvetica, sans-serif"}}>{c.peakVal}%</div><div style={{fontSize:8,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{c.peak}</div></div>
+                <div><div style={{fontSize:8,color:"#dc2626",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("peak")}</div><div style={{fontSize:16,fontWeight:800,color:"#dc2626",fontFamily:"Arial, Helvetica, sans-serif"}}>{c.peak.v}%</div><div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{wkLabel(c.peak.year,c.peak.week,true)}</div></div>
               </div>
-              <div style={{fontSize:11,fontWeight:700,color:"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif",background:"#dc262618",borderRadius:4,padding:"4px 8px"}}>+{(c.peakVal-c.troughVal).toFixed(2)}pp</div>
-            </div>))}
+              <div style={{fontSize:11,fontWeight:700,color:"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif",background:"#dc262618",borderRadius:4,padding:"4px 8px"}}>+{c.rise.toFixed(2)}pp</div>
+            </div>);
+          return(<>
+          <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px 20px",marginBottom:16}}>
+            <div style={{fontSize:10,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:4}}>{t("cyclesInRange")} — {rangeLabel} / {yearLabel}</div>
+            <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:12}}>{t("source")}: UIT4 ~% Late &gt; 15 (Lighthouse, {t("covKpi")}) · {t("trough").toLowerCase()} = local minimum, {t("peak").toLowerCase()} = next local maximum, rise ≥ 1.5 pp · top 4</div>
+            {cyclesInRange.length ? <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":`repeat(${cyclesInRange.length},1fr)`,gap:12}}>{cyclesInRange.map((c,i)=><Card key={i} c={c} i={i} last={i===cyclesInRange.length-1} tag="cycle"/>)}</div>
+              : <div data-kpi="cycles-empty" style={{fontSize:11,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",padding:"10px 0"}}>— {t("noCycles")} —</div>}
           </div>
+          <div style={{background:"#f9fafb",border:"1px dashed #d1d5db",borderRadius:10,padding:"16px 20px",marginBottom:24}}>
+            <div style={{fontSize:10,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:4}}>{t("cyclesCaseStudy")}</div>
+            <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:12}}>{t("cyclesCaseNote")}</div>
+            <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":`repeat(${Math.max(1,cycles2025.length)},1fr)`,gap:12}}>{cycles2025.map((c,i)=><Card key={i} c={c} i={i} last={false} tag="cycle2025"/>)}</div>
+          </div>
+          </>);})()}
         </>)}
 
         {/* ── NCC DRIVERS ── */}
-        {selectedView==="ncc"&&(<>
-          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:12,marginBottom:20}}>
+        {selectedView==="ncc"&&(()=>{
+          const TH=(txt,extra={})=> <th scope="col" style={{padding:"6px",fontSize:8,color:"#6b7280",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",...extra}}>{txt}</th>;
+          return(<>
+          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:12,marginBottom:12}}>
             <div style={{background:"linear-gradient(135deg,#fff7ed,#fffbeb)",border:"1px solid #ea580c30",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
-              <div style={{fontSize:8,color:"#ea580c",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("totalNccDefects")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#ea580c",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.totalDefects.toLocaleString()}</div>
-              <div style={{fontSize:9,color:"#9a3412",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.wkRange}</div>
+              <div style={{fontSize:8,color:"#c2410c",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("totalNccDefects")}</div>
+              <div data-kpi="ncc-total" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#c2410c",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.totalDefects.toLocaleString()}</div>
+              <div style={{fontSize:9,color:"#9a3412",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.wkRange} · {selectedDepots.join(", ")}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("uniqueDrivers")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#111827",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.driverCount}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("across")} {selectedDepots.length} {selectedDepots.length!==1?t("stations"):t("station")}</div>
+              <div data-kpi="ncc-drivers" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#111827",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.driverCount}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>≥ {nccMinDefects} · {t("across")} {selectedDepots.length} {selectedDepots.length!==1?t("stations"):t("station")}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #2563eb20",borderRadius:10,padding:"18px",textAlign:"center"}}>
-              <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("worstStation")}</div>
-              <div style={{fontSize:28,fontWeight:800,color:DEPOT_COLORS[nccStats.worstStn]||"#2563eb",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.worstStn}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.worstVal} {t("defects")} ({nccStats.worstPct}%)</div>
+              <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("worstStation")} <span style={{textTransform:"none",letterSpacing:0}}>· {selectedDepots.length>1?t("worstOfSelected"):t("onlyStation")}</span></div>
+              <div data-kpi="ncc-worst" style={{fontSize:28,fontWeight:800,color:DEPOT_COLORS[nccStats.worstStn]||"#2563eb",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedDepots.length>1?nccStats.worstStn:selectedDepots[0]}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedDepots.length>1?`${nccStats.worstVal} ${t("defects")} (${nccStats.worstPct}%)`:`${nccStats.totalDefects} ${t("defects")}`}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #dc262620",borderRadius:10,padding:"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("topOffender")}</div>
-              <div style={{fontSize:14,fontWeight:800,color:"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{nccStats.topDriver?.name||"—"}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.topDriver?`${nccStats.topDriver._filtTotal} defects · ${nccStats.topDriver.stations.join("/")}`:"—"}</div>
+              <div data-kpi="ncc-top" style={{fontSize:14,fontWeight:800,color:"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{nccStats.topDriver?.name||"—"}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccStats.topDriver?`${nccStats.topDriver.n} ${t("defects")} · ${nccStats.topDriver.stations.join("/")}`:"—"}</div>
             </div>
           </div>
+          <div data-kpi="ncc-reconcile" style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,padding:"10px 14px",marginBottom:18,fontSize:10,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>
+            <div><b>{t("defNcc")}</b></div>
+            <div data-rec-head={nccRec.headline} data-rec-rows={nccRec.inRows} data-rec-below={nccRec.belowMin} data-rec-unsplit={nccRec.unsplit} data-rec-rem={nccRec.remainder}>{fmtRec(nccRec, nccStats.totalDefects)}</div>
+            <div style={{color:"#6b7280"}}>{t("minRule")} {t("topN")} · {driverCoverageNote}</div>
+          </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:20}}>
-            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 14px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("nccByStationWeekly")}</h3>
+            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 14px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("nccByStationWeekly")} — {nccStats.wkRange}</h3>
             <ResponsiveContainer width="100%" height={isMobile?180:220}>
               <BarChart data={nccTrendData} barSize={12}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb"/>
-                <XAxis dataKey="label" tick={{fill:"#9ca3af",fontSize:8,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}}/>
-                <YAxis tick={{fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}}/>
+                <XAxis dataKey="label" tick={{fill:"#6b7280",fontSize:8,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}}/>
+                <YAxis tick={{fill:"#6b7280",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}}/>
                 <Tooltip content={<ChartTooltip/>}/>
                 {selectedDepots.map(stn=><Bar key={stn} dataKey={stn} stackId="a" fill={DEPOT_COLORS[stn]} name={stn}/>)}
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14,flexWrap:"wrap"}}>
+          <div role="group" aria-label={t("minDefects")} style={{display:"flex",gap:12,alignItems:"center",marginBottom:14,flexWrap:"wrap"}}>
             <span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase"}}>{t("minDefects")}</span>
-            {[1,3,5,10].map(n=>(<button key={n} onClick={()=>setNccMinDefects(n)} style={{background:nccMinDefects===n?"#e5e7eb":"transparent",border:nccMinDefects===n?"1px solid #9ca3af":"1px solid #e5e7eb",color:nccMinDefects===n?"#111827":"#9ca3af",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:10,fontWeight:600,fontFamily:"Arial, Helvetica, sans-serif"}}>{n}+</button>))}
-            <span style={{marginLeft:"auto",fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccFiltered.length} {t("driversShown")} · {defectWeeksFiltered.length} {t("weeksShown")} · {selectedDepots.join(", ")}</span>
+            {[1,3,5,10].map(n=>(<button key={n} className="dsp-pill" aria-pressed={nccMinDefects===n} onClick={()=>setNccMinDefects(n)} style={minBtn(nccMinDefects===n)}>{n}+</button>))}
+            <span data-kpi="ncc-shown" style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{nccFiltered.length} {t("driversShown")} · {defectWeeksFiltered.length} {t("weeksShown")} · {selectedDepots.join(", ")}</span>
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px",overflowX:"auto"}}>
             <table style={{width:"100%",borderCollapse:"separate",borderSpacing:"2px 3px",minWidth:900}}>
               <thead><tr>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:30}}>#</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",minWidth:160}}>{t("driver")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:50}}>{t("city")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:60}}>{t("station")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#ea580c",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",fontWeight:800,width:45}}>{t("total")}</th>
-                {defectWeeksFiltered.map(wk=><th key={wk} style={{padding:"4px 3px",fontSize:7,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap"}}>{wk.replace("2025-","").replace("2026-","")}<br/><span style={{fontSize:6,color:"#d1d5db"}}>{wk.startsWith("2025")?"'25":"'26"}</span></th>)}
+                {TH("#",{width:30})}{TH(t("driver"),{minWidth:160})}{TH(t("city"),{textAlign:"center",width:50})}{TH(t("station"),{textAlign:"center",width:60})}{TH(t("total"),{textAlign:"center",color:"#c2410c",fontWeight:800,width:45})}
+                {defectWeeksFiltered.map(wk=>{const h=wkHead(wk);return <th key={wk} scope="col" style={{padding:"4px 3px",fontSize:7,color:"#6b7280",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap"}}>{h.top}<br/><span style={{fontSize:6,color:"#9ca3af"}}>{h.sub}</span></th>;})}
               </tr></thead>
-              <tbody>{nccFiltered.map((d,i)=>{const isTop5=i<5;return(<tr key={i} style={{background:isTop5?"#fef2f208":"transparent"}}>
-                <td style={{padding:"5px 6px",fontSize:10,fontWeight:700,color:isTop5?"#b91c1c":"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{i+1}</td>
-                <td style={{padding:"5px 6px",fontSize:11,fontWeight:isTop5?700:500,color:isTop5?"#b91c1c":"#111827",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:180}}>{d.name.startsWith("ID:")?<span style={{color:"#6b7280",fontStyle:"italic"}}>{d.name}</span>:d.name}</td>
-                <td style={{padding:"5px 6px",fontSize:9,color:"#6b7280",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif"}}>{d.loc}</td>
+              <tbody>{nccFiltered.map((d,i)=>{const isTop5=i<5;const isId=d.name===d.id;return(<tr key={d.id} data-row="ncc" data-id={d.id} data-n={d.n} data-unsplit={d.unsplit?1:0} style={{background:isTop5?"#fef2f208":"transparent"}}>
+                <td style={{padding:"5px 6px",fontSize:10,fontWeight:700,color:isTop5?"#b91c1c":"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{i+1}</td>
+                <td style={{padding:"5px 6px",fontSize:11,fontWeight:isTop5?700:500,color:isTop5?"#b91c1c":"#111827",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:200}}>{isId||d.name.startsWith("ID:")?<span style={{color:"#6b7280",fontStyle:"italic",fontSize:9}}>{d.name.slice(0,16)}</span>:d.name}{d.unsplit&&<span title={t("multiSplit")} style={{marginLeft:4,fontSize:8,color:"#b45309"}}>≈</span>}</td>
+                <td style={{padding:"5px 6px",fontSize:9,color:"#6b7280",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif"}}>{[...new Set(d.stations.map(s=>DEPOT_LABELS[s]))].join("/")}</td>
                 <td style={{padding:"5px 6px",textAlign:"center"}}>{d.stations.map(s=><span key={s} style={{display:"inline-block",fontSize:8,fontWeight:700,color:DEPOT_COLORS[s],background:`${DEPOT_COLORS[s]}15`,padding:"1px 5px",borderRadius:3,margin:"0 1px",fontFamily:"Arial, Helvetica, sans-serif"}}>{s}</span>)}</td>
-                <td style={{padding:"5px 6px",textAlign:"center",fontSize:13,fontWeight:800,color:d._filtTotal>=20?"#dc2626":d._filtTotal>=10?"#ea580c":"#d97706",fontFamily:"Arial, Helvetica, sans-serif",background:d._filtTotal>=20?"#dc262618":d._filtTotal>=10?"#ea580c12":"transparent",borderRadius:4}}>{d._filtTotal}</td>
+                <td style={{padding:"5px 6px",textAlign:"center",fontSize:13,fontWeight:800,color:d.n>=20?"#dc2626":d.n>=10?"#c2410c":"#b45309",fontFamily:"Arial, Helvetica, sans-serif",background:d.n>=20?"#dc262618":d.n>=10?"#ea580c12":"transparent",borderRadius:4}}>{d.n}</td>
                 {defectWeeksFiltered.map(wk=><NCCCell key={wk} val={d.w[wk]}/>)}
               </tr>);})}</tbody>
             </table>
           </div>
-        </>)}
+          </>);})()}
 
         {/* ── LATE DRIVERS ── */}
-        {selectedView==="late"&&(<>
-          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:12,marginBottom:20}}>
-            <div style={{background:"linear-gradient(135deg,#eef2ff,#312e81)",border:"1px solid #4f46e530",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
+        {selectedView==="late"&&(()=>{
+          const TH=(txt,extra={})=> <th scope="col" style={{padding:"6px",fontSize:8,color:"#6b7280",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",...extra}}>{txt}</th>;
+          const ww=lateStats.worstWeek, wws=lateStats.worstWeekStn, gS=lateStats.gStn;
+          return(<>
+          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:12,marginBottom:12}}>
+            <div style={{background:"linear-gradient(135deg,#eef2ff,#e0e7ff)",border:"1px solid #4f46e530",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#4338ca",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("totalLateDefects")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#4338ca",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.totalDefects.toLocaleString()}</div>
+              <div data-kpi="late-total" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#4338ca",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.totalDefects.toLocaleString()}</div>
               <div style={{fontSize:9,color:"#4f46e5",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.wkRange} · {t("opsControllable")}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("latePlus15min")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#dc2626",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.gt15Total.toLocaleString()}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.gt15Pct}% {t("ofTotal")} · {t("severeDefects")}</div>
+              <div data-kpi="late-gt15" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#dc2626",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.gt15Total.toLocaleString()}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.gt15Pct}% {t("ofTotal")} · {t("severeDefects")}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #2563eb20",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
-              <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("worstStation")}</div>
-              <div style={{fontSize:isMobile?22:28,fontWeight:800,color:DEPOT_COLORS[lateStats.worstStn]||"#2563eb",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.worstStn}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.worstVal.toLocaleString()} {t("defects")} ({lateStats.worstPct}%)</div>
+              <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("worstStation")} <span style={{textTransform:"none",letterSpacing:0}}>· {selectedDepots.length>1?t("worstOfSelected"):t("onlyStation")}</span></div>
+              <div data-kpi="late-worst" style={{fontSize:isMobile?22:28,fontWeight:800,color:DEPOT_COLORS[lateStats.worstStn]||"#2563eb",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedDepots.length>1?lateStats.worstStn:selectedDepots[0]}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedDepots.length>1?`${lateStats.worstVal.toLocaleString()} ${t("defects")} (${lateStats.worstPct}%)`:`${lateStats.totalDefects.toLocaleString()} ${t("defects")}`}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #dc262620",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("uniqueDrivers")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#111827",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.driverCount}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("across")} {selectedDepots.length} {selectedDepots.length!==1?t("stations"):t("station")}</div>
+              <div data-kpi="late-drivers" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#111827",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateStats.driverCount}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>≥ {lateMinDefects} · {t("across")} {selectedDepots.length} {selectedDepots.length!==1?t("stations"):t("station")}</div>
             </div>
+          </div>
+          <div data-kpi="late-reconcile" style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,padding:"10px 14px",marginBottom:18,fontSize:10,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>
+            <div><b>{t("defLate")}</b> <b>{t("defSevere")}</b></div>
+            <div data-rec-head={lateRec.headline} data-rec-rows={lateRec.inRows} data-rec-below={lateRec.belowMin} data-rec-unsplit={lateRec.unsplit} data-rec-rem={lateRec.remainder}>{t("late")}: {fmtRec(lateRec, lateStats.totalDefects)}</div>
+            <div data-rec-head={lateRecG.headline} data-rec-rows={lateRecG.inRows} data-rec-below={lateRecG.belowMin} data-rec-unsplit={lateRecG.unsplit} data-rec-rem={lateRecG.remainder}>{t("latePlus15min")}: {fmtRec(lateRecG, lateStats.gt15Total)}{drv.late.estimated?` · ${t("estimatedNote")}`:""}</div>
+            <div style={{color:"#6b7280"}}>{t("minRule")} {t("topN")} · {driverCoverageNote}</div>
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:20}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexDirection:isMobile?"column":"row",gap:isMobile?8:0}}>
-              <h3 style={{fontSize:isMobile?10:11,fontWeight:700,color:"#6b7280",margin:0,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("lateByStationWeekly")}</h3>
-              <div style={{display:"flex",gap:6}}>
-                {["combined","gt15only"].map(m=>(<button key={m} onClick={()=>setLateViewMode(m)} style={{background:lateViewMode===m?"#e5e7eb":"transparent",border:lateViewMode===m?"1px solid #9ca3af":"1px solid #e5e7eb",color:lateViewMode===m?"#111827":"#9ca3af",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:9,fontWeight:600,fontFamily:"Arial, Helvetica, sans-serif"}}>{m==="combined"?t("allLate"):t("latePlus15Only")}</button>))}
+              <h3 style={{fontSize:isMobile?10:11,fontWeight:700,color:"#6b7280",margin:0,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("lateByStationWeekly")} — {lateStats.wkRange}</h3>
+              <div role="group" aria-label={t("lateByStationWeekly")} style={{display:"flex",gap:6}}>
+                {["combined","gt15only"].map(m=>(<button key={m} className="dsp-pill" aria-pressed={lateViewMode===m} onClick={()=>setLateViewMode(m)} style={{...minBtn(lateViewMode===m),fontSize:9}}>{m==="combined"?t("allLate"):t("latePlus15Only")}</button>))}
               </div>
             </div>
             <ResponsiveContainer width="100%" height={isMobile?200:240}>
               <BarChart data={lateTrendData} barSize={lateViewMode==="gt15only"?(isMobile?10:14):(isMobile?7:10)}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb"/>
-                <XAxis dataKey="label" tick={{fill:"#9ca3af",fontSize:8,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}}/>
-                <YAxis tick={{fill:"#9ca3af",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}}/>
+                <XAxis dataKey="label" tick={{fill:"#6b7280",fontSize:8,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}}/>
+                <YAxis tick={{fill:"#6b7280",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}} axisLine={{stroke:"#e5e7eb"}}/>
                 <Tooltip content={<ChartTooltip/>}/>
                 {lateViewMode==="combined"
                   ? selectedDepots.map(stn=><Bar key={stn} dataKey={stn} stackId="a" fill={DEPOT_COLORS[stn]} name={stn}/>)
@@ -2630,115 +2837,113 @@ function DashboardInner() {
               {selectedDepots.map(stn=><div key={stn} style={{display:"flex",alignItems:"center",gap:4,fontSize:9,color:DEPOT_COLORS[stn],fontFamily:"Arial, Helvetica, sans-serif"}}><div style={{width:10,height:4,borderRadius:2,background:DEPOT_COLORS[stn]}}/>{stn}</div>)}
             </div>
           </div>
-          <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14,flexWrap:"wrap"}}>
+          <div role="group" aria-label={t("minDefects")} style={{display:"flex",gap:12,alignItems:"center",marginBottom:14,flexWrap:"wrap"}}>
             <span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase"}}>{t("minDefects")}</span>
-            {[1,5,10,20].map(n=>(<button key={n} onClick={()=>setLateMinDefects(n)} style={{background:lateMinDefects===n?"#e5e7eb":"transparent",border:lateMinDefects===n?"1px solid #9ca3af":"1px solid #e5e7eb",color:lateMinDefects===n?"#111827":"#9ca3af",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:10,fontWeight:600,fontFamily:"Arial, Helvetica, sans-serif"}}>{n}+</button>))}
-            <span style={{marginLeft:"auto",fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateFiltered.length} {t("driversShown")} · {defectWeeksFiltered.length} {t("weeksShown")} · {selectedDepots.join(", ")}</span>
+            {[1,5,10,20].map(n=>(<button key={n} className="dsp-pill" aria-pressed={lateMinDefects===n} onClick={()=>setLateMinDefects(n)} style={minBtn(lateMinDefects===n)}>{n}+</button>))}
+            <span data-kpi="late-shown" style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{lateFiltered.length} {t("driversShown")} · {defectWeeksFiltered.length} {t("weeksShown")} · {selectedDepots.join(", ")}</span>
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px",overflowX:"auto"}}>
             <table style={{width:"100%",borderCollapse:"separate",borderSpacing:"2px 3px",minWidth:1000}}>
               <thead><tr>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:30}}>#</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",minWidth:130}}>{t("driver")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:60}}>{t("station")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#4338ca",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",fontWeight:800,width:50}}>{t("total")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#b91c1c",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:40}}>+15</th>
-                <th style={{padding:"6px",fontSize:8,color:"#4f46e5",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:35}}>%</th>
-                {defectWeeksFiltered.map(wk=><th key={wk} style={{padding:"4px 3px",fontSize:7,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap"}}>{wk.replace("2025-","").replace("2026-","")}<br/><span style={{fontSize:6,color:"#d1d5db"}}>{wk.startsWith("2025")?"'25":"'26"}</span></th>)}
+                {TH("#",{width:30})}{TH(t("driver"),{minWidth:130})}{TH(t("station"),{textAlign:"center",width:60})}{TH(t("total"),{textAlign:"center",color:"#4338ca",fontWeight:800,width:50})}{TH("+15",{textAlign:"center",color:"#b91c1c",width:40})}{TH("%",{textAlign:"center",color:"#4f46e5",width:35})}
+                {defectWeeksFiltered.map(wk=>{const h=wkHead(wk);return <th key={wk} scope="col" style={{padding:"4px 3px",fontSize:7,color:"#6b7280",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap"}}>{h.top}<br/><span style={{fontSize:6,color:"#9ca3af"}}>{h.sub}</span></th>;})}
               </tr></thead>
-              <tbody>{lateFiltered.map((d,i)=>{const isTop5=i<5;const gt15Pct=d._filtTotal>0?Math.round((d._filtGt15/d._filtTotal)*100):0;return(<tr key={i} style={{background:isTop5?"#eef2ff08":"transparent"}}>
-                <td style={{padding:"5px 6px",fontSize:10,fontWeight:700,color:isTop5?"#4338ca":"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{i+1}</td>
-                <td style={{padding:"5px 6px",fontSize:10,fontWeight:isTop5?700:500,color:isTop5?"#4338ca":"#111827",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:160}}>{(()=>{const nm=resolveName(d.tid);const isId=nm===d.tid;return isId?<span style={{color:"#6b7280",fontStyle:"italic",fontSize:9}}>{nm.slice(0,14)}</span>:nm;})()}</td>
-                <td style={{padding:"5px 6px",textAlign:"center"}}>{d.s.map(s=><span key={s} style={{display:"inline-block",fontSize:8,fontWeight:700,color:DEPOT_COLORS[s],background:`${DEPOT_COLORS[s]}15`,padding:"1px 5px",borderRadius:3,margin:"0 1px",fontFamily:"Arial, Helvetica, sans-serif"}}>{s}</span>)}</td>
-                <td style={{padding:"5px 6px",textAlign:"center",fontSize:13,fontWeight:800,color:d._filtTotal>=40?"#dc2626":d._filtTotal>=25?"#ea580c":"#4338ca",fontFamily:"Arial, Helvetica, sans-serif",background:d._filtTotal>=40?"#dc262618":d._filtTotal>=25?"#ea580c12":"transparent",borderRadius:4}}>{d._filtTotal}</td>
-                <td style={{padding:"5px 6px",textAlign:"center",fontSize:11,fontWeight:700,color:d._filtGt15>=15?"#b91c1c":"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{d._filtGt15}</td>
+              <tbody>{lateFiltered.map((d,i)=>{const isTop5=i<5;const gt15Pct=d.n>0?Math.round((d.g/d.n)*100):0;const isId=d.name===d.id;return(<tr key={d.id} data-row="late" data-id={d.id} data-n={d.n} data-g={d.g} data-est={d.est?1:0} data-unsplit={d.unsplit?1:0} style={{background:isTop5?"#eef2ff08":"transparent"}}>
+                <td style={{padding:"5px 6px",fontSize:10,fontWeight:700,color:isTop5?"#4338ca":"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{i+1}</td>
+                <td style={{padding:"5px 6px",fontSize:10,fontWeight:isTop5?700:500,color:isTop5?"#4338ca":"#111827",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:180}}>{isId?<span style={{color:"#6b7280",fontStyle:"italic",fontSize:9}}>{d.name.slice(0,14)}</span>:d.name}{d.unsplit&&<span title={t("multiSplit")} style={{marginLeft:4,fontSize:8,color:"#b45309"}}>≈</span>}</td>
+                <td style={{padding:"5px 6px",textAlign:"center"}}>{d.stations.map(s=><span key={s} style={{display:"inline-block",fontSize:8,fontWeight:700,color:DEPOT_COLORS[s],background:`${DEPOT_COLORS[s]}15`,padding:"1px 5px",borderRadius:3,margin:"0 1px",fontFamily:"Arial, Helvetica, sans-serif"}}>{s}</span>)}</td>
+                <td style={{padding:"5px 6px",textAlign:"center",fontSize:13,fontWeight:800,color:d.n>=40?"#dc2626":d.n>=25?"#c2410c":"#4338ca",fontFamily:"Arial, Helvetica, sans-serif",background:d.n>=40?"#dc262618":d.n>=25?"#ea580c12":"transparent",borderRadius:4}}>{d.n}</td>
+                <td style={{padding:"5px 6px",textAlign:"center",fontSize:11,fontWeight:700,color:d.g>=15?"#b91c1c":"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{d.est?"≈":""}{d.g}</td>
                 <td style={{padding:"5px 6px",textAlign:"center",fontSize:10,fontWeight:600,color:gt15Pct>=45?"#b91c1c":"#4f46e5",fontFamily:"Arial, Helvetica, sans-serif"}}>{gt15Pct}%</td>
                 {defectWeeksFiltered.map(wk=><LateCell key={wk} val={d.w[wk]||0}/>)}
               </tr>);})}</tbody>
             </table>
           </div>
-          <div style={{marginTop:14,padding:"12px 16px",background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,display:"flex",gap:20,flexWrap:"wrap"}}>
-            <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}><span style={{color:"#4338ca",fontWeight:700}}>{t("keyInsight")}:</span> W50/25 was catastrophic — 442 late deliveries network-wide (409 UIT4). W2/26 repeated the pattern with 287.</div>
-            <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}><span style={{color:"#dc2626",fontWeight:700}}>{t("gt15Rate")}:</span> 30% of lates are &gt;15min — UIT4 has 403/527 of all severe lates.</div>
-            <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}><span style={{color:"#4f46e5",fontWeight:700}}>{t("attribution")}:</span> 100% classified as "Late Batch Ops Controllable" — these are DSP-owned.</div>
+          <div data-kpi="late-insights" style={{marginTop:14,padding:"12px 16px",background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,display:"flex",gap:20,flexWrap:"wrap"}}>
+            <div style={{fontSize:9,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif"}}><span style={{color:"#4338ca",fontWeight:700}}>{t("keyInsight")}:</span> {ww&&ww.total>0?t("insightWorstWeek").replace("{w}",ww.label).replace("{n}",ww.total.toLocaleString()).replace("{m}",(wws?.[1]||0).toLocaleString()).replace("{s}",wws?.[0]||"—"):t("insightNone")}</div>
+            <div style={{fontSize:9,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif"}}><span style={{color:"#dc2626",fontWeight:700}}>{t("gt15Rate")}:</span> {lateStats.totalDefects>0?t("insightSevere").replace("{p}",lateStats.gt15Pct).replace("{s}",gS?.[0]||"—").replace("{n}",(gS?.[1]||0).toLocaleString()).replace("{m}",lateStats.gt15Total.toLocaleString()):t("insightNone")}</div>
+            <div style={{fontSize:9,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif"}}><span style={{color:"#4f46e5",fontWeight:700}}>{t("attribution")}:</span> {t("attributionText")}</div>
           </div>
-        </>)}
+          </>);})()}
 
         {/* ── DRIVER SCORECARD ── */}
-        {selectedView==="scorecard"&&(<>
-          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:12,marginBottom:20}}>
+        {selectedView==="scorecard"&&(()=>{
+          const TH=(txt,extra={})=> <th scope="col" style={{padding:"6px",fontSize:8,color:"#6b7280",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",...extra}}>{txt}</th>;
+          const sevColors={CRITICAL:{bg:"#fef2f2",text:"#b91c1c",border:"#dc2626"},HIGH:{bg:"#fffbeb",text:"#b45309",border:"#d97706"},MEDIUM:{bg:"#eff6ff",text:"#1d4ed8",border:"#2563eb"},LOW:{bg:"#ffffff",text:"#6b7280",border:"#9ca3af"}};
+          return(<>
+          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:12,marginBottom:12}}>
             <div style={{background:"linear-gradient(135deg,#f0fdf4,#f0fdf4)",border:"1px solid #16a34a30",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#15803d",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("combinedDefects")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.combined.toLocaleString()}</div>
-              <div style={{fontSize:9,color:"#16a34a",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("ncc")} + {t("late")} · {selectedDepots.join(", ")}</div>
+              <div data-kpi="sc-combined" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.combined.toLocaleString()}</div>
+              <div style={{fontSize:9,color:"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("ncc")} + {t("late")} · {t("rowsShown")} (≥ {scorecardMinTotal}) · {selectedDepots.join(", ")}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #ea580c20",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("nccDefects")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#ea580c",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.nccSum.toLocaleString()}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("notCallCompliant")}</div>
+              <div data-kpi="sc-ncc" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#c2410c",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.nccSum.toLocaleString()}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("notCallCompliant")} · {t("headlineLbl")} {scStats.nccHead.toLocaleString()}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #4f46e520",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("lateDefects")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#4338ca",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.lateSum.toLocaleString()}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.gt15Sum} {t("severe15min")}</div>
+              <div data-kpi="sc-late" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#4338ca",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.lateSum.toLocaleString()}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}><span data-kpi="sc-gt15">{scStats.gt15Sum}</span> {t("severe15min")} · {t("headlineLbl")} {scStats.lateHead.toLocaleString()} / {scStats.gHead.toLocaleString()}</div>
             </div>
             <div style={{background:"#ffffff",border:"1px solid #dc262620",borderRadius:10,padding:isMobile?"14px":"18px",textAlign:"center"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>{t("dualOffenders")}</div>
-              <div style={{fontSize:isMobile?28:36,fontWeight:800,color:"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.dual}</div>
-              <div style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("driversWithBoth")}</div>
+              <div data-kpi="sc-dual" style={{fontSize:isMobile?28:36,fontWeight:800,color:"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif"}}>{scStats.dual}</div>
+              <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("driversWithBoth")}</div>
             </div>
           </div>
-          <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14,flexWrap:"wrap"}}>
+          <div data-kpi="sc-reconcile" style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,padding:"10px 14px",marginBottom:18,fontSize:10,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>
+            <div><b>{t("defCombined")}</b> {t("defNcc")} {t("defLate")} {t("defSevere")}</div>
+            <div>{t("ncc")}: {fmtRec(reconcile(drv.ncc.headline, drv.ncc.rows, drv.ncc.rows.filter(r=>scorecardData.find(d=>d.tid===r.id&&d.combined>=scorecardMinTotal)), "n"), drv.ncc.headline)}</div>
+            <div>{t("late")}: {fmtRec(reconcile(drv.late.headline, drv.late.rows, drv.late.rows.filter(r=>scorecardData.find(d=>d.tid===r.id&&d.combined>=scorecardMinTotal)), "n"), drv.late.headline)}</div>
+            <div style={{color:"#6b7280"}}>{t("minRule")} {t("topN")} · {driverCoverageNote}</div>
+          </div>
+          <div role="group" aria-label={t("minCombined")} style={{display:"flex",gap:12,alignItems:"center",marginBottom:14,flexWrap:"wrap"}}>
             <span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase"}}>{t("minCombined")}</span>
-            {[1,5,10,20,40].map(n=>(<button key={n} onClick={()=>setScorecardMinTotal(n)} style={{background:scorecardMinTotal===n?"#e5e7eb":"transparent",border:scorecardMinTotal===n?"1px solid #9ca3af":"1px solid #e5e7eb",color:scorecardMinTotal===n?"#111827":"#9ca3af",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:10,fontWeight:600,fontFamily:"Arial, Helvetica, sans-serif"}}>{n}+</button>))}
-            <span style={{marginLeft:"auto",fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{scorecardFiltered.length} {t("driversShown")} · {selectedDepots.join(", ")}</span>
+            {[1,5,10,20,40].map(n=>(<button key={n} className="dsp-pill" aria-pressed={scorecardMinTotal===n} onClick={()=>setScorecardMinTotal(n)} style={minBtn(scorecardMinTotal===n)}>{n}+</button>))}
+            <span data-kpi="sc-shown" style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{scorecardFiltered.length} {t("driversShown")} · {selectedDepots.join(", ")}</span>
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"16px",overflowX:"auto"}}>
             <table style={{width:"100%",borderCollapse:"separate",borderSpacing:"2px 3px",minWidth:800}}>
               <thead><tr>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:30}}>#</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",minWidth:160}}>Driver</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:50}}>City</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:60}}>Station</th>
-                <th style={{padding:"6px",fontSize:8,color:"#ea580c",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",fontWeight:800,width:45}}>{t("ncc")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#4338ca",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",fontWeight:800,width:45}}>{t("late")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#b91c1c",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",fontWeight:800,width:40}}>+15</th>
-                <th style={{padding:"6px",fontSize:8,color:"#16a34a",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",fontWeight:800,width:55}}>{t("combinedDefects")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:60}}>{t("severity")}</th>
-                <th style={{padding:"6px",fontSize:8,color:"#9ca3af",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",minWidth:120}}>{t("defectMix")}</th>
+                {TH("#",{width:30})}{TH(t("driver"),{minWidth:160})}{TH(t("city"),{textAlign:"center",width:50})}{TH(t("station"),{textAlign:"center",width:60})}
+                {TH(t("ncc"),{textAlign:"center",color:"#c2410c",fontWeight:800,width:45})}{TH(t("lateLt15"),{textAlign:"center",color:"#4338ca",fontWeight:800,width:55})}{TH("+15",{textAlign:"center",color:"#b91c1c",fontWeight:800,width:40})}{TH(t("combinedDefects"),{textAlign:"center",color:"#15803d",fontWeight:800,width:55})}{TH(t("severity"),{textAlign:"center",width:60})}{TH(t("defectMix"),{textAlign:"center",minWidth:120})}
               </tr></thead>
-              <tbody>{scorecardFiltered.map((d,i)=>{const isTop5=i<5;const nccPct=d.combined>0?Math.round((d.ncc/d.combined)*100):0;const latePct=100-nccPct;const sevColors={CRITICAL:{bg:"#fef2f2",text:"#b91c1c",border:"#dc2626"},HIGH:{bg:"#fffbeb",text:"#b45309",border:"#d97706"},MEDIUM:{bg:"#172554",text:"#1d4ed8",border:"#2563eb"},LOW:{bg:"#ffffff",text:"#6b7280",border:"#e5e7eb"}};const sc=sevColors[d.severity];return(<tr key={i} style={{background:isTop5?"#f0fdf408":"transparent"}}>
-                <td style={{padding:"5px 6px",fontSize:10,fontWeight:700,color:isTop5?"#15803d":"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{i+1}</td>
-                <td style={{padding:"5px 6px",fontSize:11,fontWeight:isTop5?700:500,color:isTop5?"#15803d":"#111827",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:180}}>{d.name.startsWith("ID:")||d.name.startsWith("A")?<span style={{color:"#6b7280",fontStyle:"italic",fontSize:9}}>{d.name.slice(0,16)}</span>:d.name}</td>
+              <tbody>{scorecardFiltered.map((d,i)=>{const isTop5=i<5;const nccPct=d.combined>0?Math.round((d.ncc/d.combined)*100):0;const sc=sevColors[d.severity];const isId=d.name===d.tid;return(<tr key={d.tid} data-row="sc" data-id={d.tid} data-ncc={d.ncc} data-late={d.lateAll} data-g={d.gt15} style={{background:isTop5?"#f0fdf408":"transparent"}}>
+                <td style={{padding:"5px 6px",fontSize:10,fontWeight:700,color:isTop5?"#15803d":"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{i+1}</td>
+                <td style={{padding:"5px 6px",fontSize:11,fontWeight:isTop5?700:500,color:isTop5?"#15803d":"#111827",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:180}}>{isId||d.name.startsWith("ID:")?<span style={{color:"#6b7280",fontStyle:"italic",fontSize:9}}>{d.name.slice(0,16)}</span>:d.name}{d.unsplit&&<span title={t("multiSplit")} style={{marginLeft:4,fontSize:8,color:"#b45309"}}>≈</span>}</td>
                 <td style={{padding:"5px 6px",fontSize:9,color:"#6b7280",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif"}}>{d.loc}</td>
                 <td style={{padding:"5px 6px",textAlign:"center"}}>{d.stations.map(s=><span key={s} style={{display:"inline-block",fontSize:8,fontWeight:700,color:DEPOT_COLORS[s],background:`${DEPOT_COLORS[s]}15`,padding:"1px 5px",borderRadius:3,margin:"0 1px",fontFamily:"Arial, Helvetica, sans-serif"}}>{s}</span>)}</td>
-                <td style={{padding:"5px 6px",textAlign:"center",fontSize:12,fontWeight:700,color:d.ncc>0?"#ea580c":"#e5e7eb",fontFamily:"Arial, Helvetica, sans-serif",background:d.ncc>=15?"#ea580c12":"transparent",borderRadius:3}}>{d.ncc||"·"}</td>
-                <td style={{padding:"5px 6px",textAlign:"center",fontSize:12,fontWeight:700,color:d.late>0?"#4338ca":"#e5e7eb",fontFamily:"Arial, Helvetica, sans-serif",background:d.late>=20?"#4f46e512":"transparent",borderRadius:3}}>{d.late||"·"}</td>
-                <td style={{padding:"5px 6px",textAlign:"center",fontSize:11,fontWeight:700,color:d.gt15>0?"#b91c1c":"#e5e7eb",fontFamily:"Arial, Helvetica, sans-serif"}}>{d.gt15||"·"}</td>
-                <td style={{padding:"5px 6px",textAlign:"center",fontSize:14,fontWeight:800,color:d.combined>=50?"#dc2626":d.combined>=30?"#ea580c":"#15803d",fontFamily:"Arial, Helvetica, sans-serif",background:d.combined>=50?"#dc262618":d.combined>=30?"#ea580c12":"#16a34a08",borderRadius:4}}>{d.combined}</td>
-                <td style={{padding:"5px 6px",textAlign:"center"}}><span style={{fontSize:8,fontWeight:700,color:sc.text,background:`${sc.border}18`,padding:"2px 8px",borderRadius:4,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:0.5}}>{d.severity}</span></td>
-                <td style={{padding:"5px 6px"}}><div style={{display:"flex",height:10,borderRadius:3,overflow:"hidden",background:"#e5e7eb",minWidth:80}}>
-                  {d.ncc>0&&<div style={{width:`${nccPct}%`,background:"#ea580c",minWidth:d.ncc>0?2:0}} title={`NCC: ${d.ncc}`}/>}
-                  {d.late>0&&<div style={{width:`${Math.round((d.late/d.combined)*100)}%`,background:"#4f46e5",minWidth:d.late>0?2:0}} title={`Late: ${d.late}`}/>}
-                  {d.gt15>0&&<div style={{width:`${Math.round((d.gt15/d.combined)*100)}%`,background:"#dc2626",minWidth:d.gt15>0?2:0}} title={`+15: ${d.gt15}`}/>}
+                <td style={{padding:"5px 6px",textAlign:"center",fontSize:12,fontWeight:700,color:d.ncc>0?"#c2410c":"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",background:d.ncc>=15?"#ea580c12":"transparent",borderRadius:3}}>{d.ncc||"·"}</td>
+                <td style={{padding:"5px 6px",textAlign:"center",fontSize:12,fontWeight:700,color:d.late>0?"#4338ca":"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",background:d.late>=20?"#4f46e512":"transparent",borderRadius:3}}>{d.late||"·"}</td>
+                <td style={{padding:"5px 6px",textAlign:"center",fontSize:11,fontWeight:700,color:d.gt15>0?"#b91c1c":"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{d.est?"≈":""}{d.gt15||"·"}</td>
+                <td style={{padding:"5px 6px",textAlign:"center",fontSize:14,fontWeight:800,color:d.combined>=50?"#dc2626":d.combined>=30?"#c2410c":"#15803d",fontFamily:"Arial, Helvetica, sans-serif",background:d.combined>=50?"#dc262618":d.combined>=30?"#ea580c12":"#16a34a08",borderRadius:4}}>{d.combined}</td>
+                <td style={{padding:"5px 6px",textAlign:"center"}}><span style={{fontSize:8,fontWeight:700,color:sc.text,background:`${sc.border}18`,padding:"2px 8px",borderRadius:4,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:0.5}}>{sevLabel(d.severity)}</span></td>
+                <td style={{padding:"5px 6px"}}><div style={{display:"flex",height:10,borderRadius:3,overflow:"hidden",background:"#e5e7eb",minWidth:80}} title={`NCC ${d.ncc} · ${t("lateLt15")} ${d.late} · +15 ${d.gt15}`}>
+                  {d.ncc>0&&<div style={{width:`${nccPct}%`,background:"#ea580c",minWidth:2}}/>}
+                  {d.late>0&&<div style={{width:`${Math.round((d.late/d.combined)*100)}%`,background:"#4f46e5",minWidth:2}}/>}
+                  {d.gt15>0&&<div style={{width:`${Math.round((d.gt15/d.combined)*100)}%`,background:"#dc2626",minWidth:2}}/>}
                 </div></td>
               </tr>);})}</tbody>
             </table>
           </div>
           <div style={{marginTop:14,padding:"12px 16px",background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,display:"flex",gap:16,flexWrap:"wrap",alignItems:"center"}}>
             <div style={{display:"flex",alignItems:"center",gap:6,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}><div style={{width:12,height:6,borderRadius:2,background:"#ea580c"}}/>{t("ncc")}</div>
-            <div style={{display:"flex",alignItems:"center",gap:6,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}><div style={{width:12,height:6,borderRadius:2,background:"#4f46e5"}}/>{t("late")}</div>
+            <div style={{display:"flex",alignItems:"center",gap:6,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}><div style={{width:12,height:6,borderRadius:2,background:"#4f46e5"}}/>{t("lateLt15")}</div>
             <div style={{display:"flex",alignItems:"center",gap:6,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}><div style={{width:12,height:6,borderRadius:2,background:"#dc2626"}}/>{t("latePlus15Label")}</div>
             <div style={{width:1,height:16,background:"#e5e7eb"}}/>
-            <span style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("severityLegend")}</span>
+            <span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("severityLegend")}</span>
           </div>
-        </>)}
+          </>);})()}
 
         {/* ── DEFECT FLOW ── */}
         {selectedView==="flow"&&(()=>{
           const TEAL="#0f766e";const TEAL_DIM="#0f766e60";
           const fd = flowData;
-          const maxDef = Math.max(...fd.defectTypes.map(d=>d.count));
+          const maxDef = Math.max(1,...fd.defectTypes.map(d=>d.count));
+          const noOrders = fd.weeks.length>0 && fd.ordersTotal===0;
+          const fmtPctNA = v => v==null ? t("na") : `${v}%`;
           const selAttrs = flowDefect?(fd.attributions[flowDefect]||[]):[];
           const maxAttrVal = selAttrs.length>0?Math.max(...selAttrs.map(a=>a.count)):1;
           const attrData = flowAttr?selAttrs.find(a=>a.key===flowAttr):null;
@@ -2765,29 +2970,30 @@ function DashboardInner() {
           {/* KPI Row */}
           <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(5,1fr)",gap:10,marginBottom:18}}>
             {[
-              {label:"Orders Total",val:fd.ordersTotal.toLocaleString(),color:"#111827",sub:`all orders · ${fd.week}`},
-              {label:"With Defects",val:fd.ordersWithDefects.toLocaleString(),color:"#b45309",sub:`${fd.pctDef}% of total · ${fd.weeks.length}w`},
-              {label:"% Orders OK",val:`${fd.pctOk}%`,color:"#15803d",sub:"delivered clean"},
-              {label:"Total Defects",val:fd.totalDefects.toLocaleString(),color:"#111827",sub:"sum all defect types"},
-              {label:"Defect Rate",val:`${fd.pctDef}%`,color:"#b91c1c",sub:"orders with defects"},
+              {id:"flow-orders",label:t("flowOrders"),val:fd.ordersTotal.toLocaleString(),color:"#111827",sub:`${t("flowAllOrders")} · ${fd.week}`},
+              {id:"flow-withdef",label:t("flowWithDefects"),val:fd.ordersWithDefects.toLocaleString(),color:"#b45309",sub:`${fmtPctNA(fd.pctDef)} ${t("ofTotal")} · ${fd.weeks.length}w`},
+              {id:"flow-ok",label:t("flowOk"),val:fmtPctNA(fd.pctOk),color:"#15803d",sub:t("flowClean")},
+              {id:"flow-total",label:t("flowTotalDefects"),val:fd.totalDefects.toLocaleString(),color:"#111827",sub:t("flowSumTypes")},
+              {id:"flow-rate",label:t("flowRate"),val:fmtPctNA(fd.pctDef),color:"#b91c1c",sub:t("flowOrdersWithDefects")},
             ].map((kpi,i)=>(
               <div key={i} style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,padding:"12px 16px"}}>
                 <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:4}}>{kpi.label}</div>
-                <div style={{fontSize:isMobile?22:28,fontWeight:800,color:kpi.color,fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1}}>{kpi.val}</div>
-                <div style={{fontSize:9,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif",marginTop:4}}>{kpi.sub}</div>
+                <div data-kpi={kpi.id} style={{fontSize:isMobile?22:28,fontWeight:800,color:kpi.color,fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1}}>{kpi.val}</div>
+                <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:4}}>{kpi.sub}</div>
               </div>
             ))}
           </div>
 
-          {fd.weeks.length===0&&<div style={{padding:"14px 16px",marginBottom:14,background:"#fffbeb",border:"1px solid #d9770640",borderRadius:8,fontSize:10,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif"}}>No order-level data for {effectiveFrom}–{effectiveTo} / {yearLabel}. Defect Flow covers {Object.keys(FLOW_WEEKS).length ? Object.keys(FLOW_WEEKS).sort()[0].replace("-"," ") + " → " + Object.keys(FLOW_WEEKS).sort().slice(-1)[0].replace("-"," ") : "no weeks"} — adjust the week filter.</div>}
+          {fd.weeks.length===0&&<div data-kpi="flow-empty" style={{padding:"14px 16px",marginBottom:14,background:"#fffbeb",border:"1px solid #d9770640",borderRadius:8,fontSize:10,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("flowCoverage").replace("{range}", flowCoverageLabel())} ({rangeLabel} / {yearLabel})</div>}
+          {noOrders&&<div data-kpi="flow-noorders" style={{padding:"14px 16px",marginBottom:14,background:"#fffbeb",border:"1px solid #d9770640",borderRadius:8,fontSize:10,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("flowNoOrders")} — {selectedDepots.join(", ")} · {fd.week}</div>}
           {/* Breadcrumb + hint */}
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:14,flexWrap:"wrap"}}>
             <div style={{fontSize:9,color:"#d97706",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:700,background:"#d9770615",padding:"3px 10px",borderRadius:4,border:"1px solid #d9770630"}}>{fd.week}</div>
             {flowDefect&&<><span style={{color:"#d1d5db",fontSize:12}}>›</span><div style={{fontSize:9,color:"#0f766e",fontFamily:"Arial, Helvetica, sans-serif",background:"#0f766e15",padding:"3px 10px",borderRadius:4,border:"1px solid #0f766e30"}}>{fd.defectTypes.find(d=>d.key===flowDefect)?.label}</div></>}
             {flowAttr&&<><span style={{color:"#d1d5db",fontSize:12}}>›</span><div style={{fontSize:9,color:"#0f766e",fontFamily:"Arial, Helvetica, sans-serif",background:"#0f766e15",padding:"3px 10px",borderRadius:4,border:"1px solid #0f766e30"}}>{selAttrs.find(a=>a.key===flowAttr)?.label?.slice(0,24)}</div></>}
             {flowSite&&<><span style={{color:"#d1d5db",fontSize:12}}>›</span><div style={{fontSize:9,color:DEPOT_COLORS[flowSite],fontFamily:"Arial, Helvetica, sans-serif",background:`${DEPOT_COLORS[flowSite]}15`,padding:"3px 10px",borderRadius:4,border:`1px solid ${DEPOT_COLORS[flowSite]}30`}}>{flowSite}</div></>}
-            <div style={{marginLeft:8,fontSize:9,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("flowInstr")}</div>
-            {(flowDefect||flowAttr||flowSite)&&<button onClick={()=>{setFlowDefect(null);setFlowAttr(null);setFlowSite(null);}} style={{marginLeft:"auto",background:"transparent",border:"1px solid #e5e7eb",color:"#6b7280",borderRadius:4,padding:"3px 10px",cursor:"pointer",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}}>✕ Reset</button>}
+            <div style={{marginLeft:8,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("flowInstr")}</div>
+            {(flowDefect||flowAttr||flowSite)&&<button className="dsp-pill" onClick={()=>{setFlowDefect(null);setFlowAttr(null);setFlowSite(null);}} style={{marginLeft:"auto",background:"transparent",border:"1px solid #9ca3af",color:"#4b5563",borderRadius:4,padding:"3px 10px",cursor:"pointer",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}}>✕ {t("flowResetDrill")}</button>}
           </div>
 
           {/* Main Flow Grid */}
@@ -2803,7 +3009,7 @@ function DashboardInner() {
                     <div key={i} onClick={()=>{setFlowDefect(isSel?null:dt.key);setFlowAttr(null);setFlowSite(null);}} style={{cursor:"pointer",padding:"8px 10px",borderRadius:7,background:isSel?"#0f766e18":"transparent",border:`1px solid ${isSel?"#0f766e50":"transparent"}`,transition:"all 0.15s",marginRight:16}}>
                       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2}}>
                         <span style={{fontSize:12,fontWeight:isSel?700:400,color:isSel?"#0f766e":"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{dt.label}</span>
-                        <span style={{fontSize:10,color:isSel?"#0f766e":"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",marginLeft:8}}>{dt.pct}%</span>
+                        <span style={{fontSize:10,color:isSel?"#0f766e":"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginLeft:8}}>{dt.pct==null?t("na"):`${dt.pct}%`}</span>
                       </div>
                       <FlowBar count={dt.count} maxVal={maxDef} color={TEAL} selected={isSel}/>
                       <div style={{fontSize:13,fontWeight:700,color:isSel?"#111827":"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:4}}>{dt.count}</div>
@@ -2833,7 +3039,7 @@ function DashboardInner() {
             ):(
               <div style={{flex:1,display:"flex",flexDirection:"column",justifyContent:"center",alignItems:"center",padding:"40px",gap:12}}>
                 <div style={{fontSize:36,color:"#d1d5db"}}>→</div>
-                <div style={{fontSize:11,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif",textAlign:"center",lineHeight:1.8}}>{t("flowSelectHint")}</div>
+                <div style={{fontSize:11,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",textAlign:"center",lineHeight:1.8}}>{t("flowSelectHint")}</div>
               </div>
             )}
 
@@ -2876,7 +3082,7 @@ function DashboardInner() {
                     ))}
                   </div>
                 ):(
-                  <div style={{fontSize:10,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif",marginTop:20}}>No driver data for this combination</div>
+                  <div style={{fontSize:10,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:20}}>{t("flowNoDriver")}</div>
                 )}
               </div>
             )}
@@ -2895,7 +3101,7 @@ function DashboardInner() {
                 <span style={{fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{l.label}</span>
               </div>
             ))}
-            <div style={{marginLeft:"auto",fontSize:9,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif"}}>Bars are proportional to max value within each column · Data: {fd.week}</div>
+            <div style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("flowLegendNote").replace("{w}",fd.week)}</div>
           </div>
         </>);
         })()}
@@ -2903,110 +3109,90 @@ function DashboardInner() {
         {/* ── GEO VIEW ── */}
         {selectedView==="geo"&&(()=>{
           const PURPLE="#7c3aed";
-          const defTypes = GEO_DATA.defectTypes;
-          // Filtered attribution rows
-          const filteredAttribs = GEO_DATA.attributions.filter(a=>geoDefectFilter.includes(a.defect) && (!geoSiteFilter||true));
-          // Filtered defect totals by site
-          const activeSite = geoSiteFilter ? GEO_DATA.sites.find(s=>s.key===geoSiteFilter) : null;
-          const siteDefects = activeSite ? activeSite.defects : null;
-          const maxBarCount = Math.max(...defTypes.map(dt=>siteDefects?siteDefects[dt]||0:GEO_DATA.defectTotals[dt]?.count||0));
+          const defTypes = GEO_TYPES.filter(dt => geo.sites.some(s => s.defects[dt]));
+          const typesOn = geoDefectFilter.filter(dt => defTypes.includes(dt));
+          const DefTypeColor = {late:"#4f46e5",late_gt15:"#dc2626",ftfdf:"#d97706",ftpdf:"#0f766e",pdnr:"#db2777",fdnr:"#6b7280",ftdc:"#4b5563",item_miss:"#0891b2",item_qual:"#65a30d"};
+          const headline = typesOn.reduce((s,dt)=>s+(geo.totals[dt]||0),0);
+          const filteredAttribs = geo.attributions.filter(a=>typesOn.includes(a.defect));
+          const maxBarCount = Math.max(1,...defTypes.map(dt=>geo.totals[dt]||0));
           const toggleDefect = dt => setGeoDefectFilter(prev=>prev.includes(dt)?prev.filter(x=>x!==dt):[...prev,dt]);
-
-          // Compute filtered driver matrix totals
-          const filteredDrivers = GEO_DATA.drivers.map(d=>{
-            const filtTotal = geoDefectFilter.reduce((s,dt)=>(s+(d[dt]||0)),0);
-            return {...d, _filtTotal: filtTotal};
-          });
-          const totalRow = filteredDrivers.find(d=>d.isTotal);
-          const driverRows = filteredDrivers.filter(d=>!d.isTotal).sort((a,b)=>b._filtTotal-a._filtTotal);
+          const driverRows = geo.drivers.map(d=>({...d,_filtTotal:typesOn.reduce((s,dt)=>s+(d[dt]||0),0)})).filter(d=>d._filtTotal>0).sort((a,b)=>b._filtTotal-a._filtTotal);
+          const totalRow = typesOn.reduce((acc,dt)=>{acc[dt]=driverRows.reduce((s,d)=>s+(d[dt]||0),0);return acc;},{});
           const maxDriverTotal = Math.max(...driverRows.map(d=>d._filtTotal),1);
-
-          const DefTypeColor = {late:"#4f46e5",late_gt15:"#dc2626",ftfdf:"#d97706",ftpdf:"#0f766e",pdnr:"#db2777",fdnr:"#6b7280",ftdc:"#4b5563"};
+          const scopeLabel = `${geoSiteFilter||selectedDepots.join(", ")} · ${geo.week} / ${yearLabel}`;
+          const empty = geo.weeks.length===0 || geo.sites.length===0;
+          const Chk = ({on,color}) => <span aria-hidden="true" style={{width:10,height:10,borderRadius:2,background:on?color:"#ffffff",border:`1px solid ${on?color:"#9ca3af"}`,flexShrink:0,display:"inline-block"}}/>;
 
           return (<>
           {/* Top KPIs */}
-          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:10,marginBottom:18}}>
+          <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:10,marginBottom:10}}>
             {[
-              {label:"Year",val:GEO_DATA.year,sub:"cumulative YTD",color:"#d97706"},
-              {label:"Total Defects",val:GEO_DATA.grandTotal.toLocaleString(),sub:`${geoDefectFilter.length} type${geoDefectFilter.length!==1?"s":""} selected`,color:"#b91c1c"},
-              {label:"Active Site Filter",val:geoSiteFilter||"All Sites",sub:"click map to filter",color:geoSiteFilter?DEPOT_COLORS[geoSiteFilter]:"#6b7280"},
-              {label:"Defect Types On",val:`${geoDefectFilter.length}/${defTypes.length}`,sub:"use filter panel →",color:PURPLE},
+              {id:"geo-scope",label:t("geoScope"),val:geo.week,sub:`${yearLabel} · ${geoSiteFilter||selectedDepots.join(", ")}`,color:"#b45309"},
+              {id:"geo-total",label:t("geoTotalDefects"),val:headline.toLocaleString(),sub:t("geoTypesSelected").replace("{n}",typesOn.length),color:"#b91c1c"},
+              {id:"geo-site",label:t("geoSiteFilterLbl"),val:geoSiteFilter||t("geoAllSites"),sub:t("geoClickMap"),color:geoSiteFilter?DEPOT_COLORS[geoSiteFilter]:"#6b7280"},
+              {id:"geo-types",label:t("geoTypesOn"),val:`${typesOn.length}/${defTypes.length}`,sub:t("geoUsePanel"),color:PURPLE},
             ].map((kpi,i)=>(
               <div key={i} style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,padding:"12px 16px"}}>
                 <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:4}}>{kpi.label}</div>
-                <div style={{fontSize:isMobile?20:26,fontWeight:800,color:kpi.color,fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1}}>{kpi.val}</div>
-                <div style={{fontSize:9,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif",marginTop:4}}>{kpi.sub}</div>
+                <div data-kpi={kpi.id} style={{fontSize:isMobile?18:24,fontWeight:800,color:kpi.color,fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.1}}>{kpi.val}</div>
+                <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:4}}>{kpi.sub}</div>
               </div>
             ))}
           </div>
+          <div data-kpi="geo-source" style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:14,lineHeight:1.5}}>{t("geoSource").replace("{range}", flowCoverageLabel())} · {t("geoUnscoped")}</div>
+          {empty && <div data-kpi="geo-empty" style={{padding:"14px 16px",marginBottom:14,background:"#fffbeb",border:"1px solid #d9770640",borderRadius:8,fontSize:10,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("geoNoData").replace("{range}", flowCoverageLabel())} — {rangeLabel} / {yearLabel} · {selectedDepots.join(", ")}</div>}
 
           {/* Main 3-col layout */}
-          <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr auto",gap:16}}>
-            {/* Left: Map + Bar Chart + Tables */}
-            <div style={{display:"flex",flexDirection:"column",gap:14}}>
-
-              {/* Map + Bar chart side by side */}
-              <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr 1fr",gap:14}}>
-
+          <div style={{display:"grid",gridTemplateColumns:isMobile?"minmax(0,1fr)":"minmax(0,1fr) auto",gap:16}}>
+            <div style={{display:"flex",flexDirection:"column",gap:14,minWidth:0}}>
+              <div style={{display:"grid",gridTemplateColumns:isMobile?"minmax(0,1fr)":"repeat(2,minmax(0,1fr))",gap:14}}>
                 {/* REAL LEAFLET MAP */}
-                <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:16,position:"relative",minHeight:420,boxShadow:"0 1px 2px rgba(0,0,0,.04)"}}>
+                <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:16,position:"relative",minHeight:420,minWidth:0,overflow:"hidden",boxShadow:"0 1px 2px rgba(0,0,0,.04)"}}>
                   <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:10,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                    <span>{t("geoMap")}</span>
-                    {geoSiteFilter&&<button onClick={()=>setGeoSiteFilter(null)} style={{background:"transparent",border:"1px solid #e5e7eb",color:"#6b7280",borderRadius:4,padding:"2px 8px",cursor:"pointer",fontSize:8,fontFamily:"Arial, Helvetica, sans-serif"}}>✕ {geoSiteFilter}</button>}
+                    <span>{t("geoMap")} — {geo.week}</span>
+                    {geoSiteFilter&&<button className="dsp-pill" onClick={()=>setGeoSiteFilter(null)} style={{background:"transparent",border:"1px solid #9ca3af",color:"#4b5563",borderRadius:4,padding:"2px 8px",cursor:"pointer",fontSize:8,fontFamily:"Arial, Helvetica, sans-serif"}}>✕ {geoSiteFilter}</button>}
                   </div>
                   <div style={{height:360,borderRadius:8,overflow:"hidden"}}>
-                    <LeafletMap
-                      sites={GEO_DATA.sites}
-                      selectedSite={geoSiteFilter}
-                      onSiteClick={key=>setGeoSiteFilter(prev=>prev===key?null:key)}
-                      defectFilter={geoDefectFilter}
-                      hoveredSite={geoHoveredSite}
-                      onSiteHover={setGeoHoveredSite}
-                    />
+                    <LeafletMap sites={geo.sites} selectedSite={geoSiteFilter} onSiteClick={key=>setGeoSiteFilter(prev=>prev===key?null:key)} defectFilter={typesOn} hoveredSite={geoHoveredSite} onSiteHover={setGeoHoveredSite} />
                   </div>
-                  {/* Site legend chips */}
-                  <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
-                    {GEO_DATA.sites.map(s=>{
-                      const dc=DEPOT_COLORS[s.key]||PURPLE;
-                      const isSel=geoSiteFilter===s.key;
-                      const cnt=geoDefectFilter.reduce((sum,dt)=>sum+(s.defects[dt]||0),0);
-                      return(<div key={s.key} onClick={()=>setGeoSiteFilter(isSel?null:s.key)} style={{display:"flex",alignItems:"center",gap:5,cursor:"pointer",padding:"3px 8px",borderRadius:5,background:isSel?`${dc}20`:"transparent",border:`1px solid ${isSel?dc+"60":"#e5e7eb"}`}}>
-                        <div style={{width:8,height:8,borderRadius:"50%",background:dc,opacity:isSel?1:0.5}}/>
-                        <span style={{fontSize:9,fontWeight:700,color:isSel?dc:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{s.key}</span>
-                        <span style={{fontSize:9,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif"}}>{cnt}</span>
-                      </div>);
+                  <div role="group" aria-label={t("geoSite")} style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+                    {geo.sites.map(s=>{
+                      const dc=DEPOT_COLORS[s.key]||PURPLE; const isSel=geoSiteFilter===s.key;
+                      const cnt=typesOn.reduce((sum,dt)=>sum+(s.defects[dt]||0),0);
+                      return(<button key={s.key} className="dsp-pill" aria-pressed={isSel} data-geo-site={s.key} data-count={cnt} onClick={()=>setGeoSiteFilter(isSel?null:s.key)} style={{display:"flex",alignItems:"center",gap:5,cursor:"pointer",padding:"3px 8px",borderRadius:5,background:isSel?`${dc}20`:"#ffffff",border:`1px solid ${isSel?dc+"80":"#9ca3af"}`}}>
+                        <span aria-hidden="true" style={{width:8,height:8,borderRadius:"50%",background:dc,opacity:isSel?1:0.6,display:"inline-block"}}/>
+                        <span style={{fontSize:9,fontWeight:700,color:isSel?dc:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{s.key}</span>
+                        <span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{cnt}</span>
+                      </button>);
                     })}
                   </div>
                 </div>
 
-                {/* Bar chart: defects by type for selected site */}
-                <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:16}}>
-                  <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>
-                    Defect Count — {geoSiteFilter||"All Sites"} · {GEO_DATA.year}
-                  </div>
+                {/* Bar chart: defects by type for the scope */}
+                <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:16,minWidth:0}}>
+                  <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>{t("geoCount")} — {scopeLabel}</div>
                   <div style={{display:"flex",flexDirection:"column",gap:8}}>
-                    {defTypes.filter(dt=>geoDefectFilter.includes(dt)).map(dt=>{
-                      const count = siteDefects?siteDefects[dt]||0:GEO_DATA.defectTotals[dt]?.count||0;
+                    {defTypes.filter(dt=>typesOn.includes(dt)).map(dt=>{
+                      const count = geo.totals[dt]||0;
                       const barW = maxBarCount>0?Math.max((count/maxBarCount)*100,count>0?2:0):0;
                       const dc = DefTypeColor[dt]||PURPLE;
-                      return(<div key={dt}>
+                      return(<div key={dt} data-geo-type={dt} data-count={count}>
                         <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
                           <span style={{fontSize:10,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{dt}</span>
                           <span style={{fontSize:10,fontWeight:700,color:dc,fontFamily:"Arial, Helvetica, sans-serif"}}>{count.toLocaleString()}</span>
                         </div>
-                        <div style={{height:14,background:"#ffffff",borderRadius:3,overflow:"hidden"}}>
+                        <div style={{height:14,background:"#f3f4f6",borderRadius:3,overflow:"hidden"}}>
                           <div style={{width:`${barW}%`,height:"100%",background:dc,borderRadius:3,opacity:0.8,transition:"width 0.3s"}}/>
                         </div>
                       </div>);
                     })}
                   </div>
-                  {/* Site buttons */}
-                  <div style={{marginTop:16,display:"flex",gap:6,flexWrap:"wrap"}}>
-                    <button onClick={()=>setGeoSiteFilter(null)} style={{background:!geoSiteFilter?"#e5e7eb":"transparent",border:`1px solid ${!geoSiteFilter?"#9ca3af":"#e5e7eb"}`,color:!geoSiteFilter?"#111827":"#9ca3af",borderRadius:5,padding:"3px 8px",cursor:"pointer",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif"}}>All</button>
-                    {GEO_DATA.sites.map(s=>{
+                  <div role="group" aria-label={t("geoSite")} style={{marginTop:16,display:"flex",gap:6,flexWrap:"wrap"}}>
+                    <button className="dsp-pill" aria-pressed={!geoSiteFilter} onClick={()=>setGeoSiteFilter(null)} style={{...pillStyle(!geoSiteFilter,"#111827",true),fontSize:9,padding:"3px 8px"}}>{t("all")}</button>
+                    {geo.sites.map(s=>{
                       const isSel=geoSiteFilter===s.key;const dc=DEPOT_COLORS[s.key];
-                      return(<button key={s.key} onClick={()=>setGeoSiteFilter(isSel?null:s.key)} style={{background:isSel?`${dc}20`:"transparent",border:`1px solid ${isSel?dc+"60":"#e5e7eb"}`,color:isSel?dc:"#9ca3af",borderRadius:5,padding:"3px 8px",cursor:"pointer",fontSize:9,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif"}}>
-                        <span style={{display:"inline-block",width:5,height:5,borderRadius:"50%",background:isSel?dc:"#d1d5db",marginRight:4,verticalAlign:"middle"}}/>{s.key}
+                      return(<button key={s.key} className="dsp-pill" aria-pressed={isSel} onClick={()=>setGeoSiteFilter(isSel?null:s.key)} style={{...pillStyle(isSel,dc),fontSize:9,padding:"3px 8px"}}>
+                        <span aria-hidden="true" style={{display:"inline-block",width:5,height:5,borderRadius:"50%",background:isSel?dc:"#9ca3af",marginRight:4,verticalAlign:"middle"}}/>{s.key}
                       </button>);
                     })}
                   </div>
@@ -3014,34 +3200,34 @@ function DashboardInner() {
               </div>
 
               {/* Attribution × Defect Table */}
-              <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:16}}>
-                <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>{t("geoAttribTable")} — {geoSiteFilter||"All Sites"}</div>
+              <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:16,minWidth:0}}>
+                <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>{t("geoAttribTable")} — {scopeLabel}</div>
                 <div style={{overflowX:"auto"}}>
                   <table style={{width:"100%",borderCollapse:"separate",borderSpacing:"2px 2px",minWidth:500}}>
                     <thead><tr>
-                      <th style={{padding:"5px 8px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",minWidth:80}}>ior_defect</th>
-                      <th style={{padding:"5px 8px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",minWidth:200}}>ior_attribution</th>
-                      <th style={{padding:"5px 8px",fontSize:8,color:"#9ca3af",textAlign:"right",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:60}}>Count</th>
-                      <th style={{padding:"5px 8px",minWidth:120}}/>
+                      <th scope="col" style={{padding:"5px 8px",fontSize:8,color:"#6b7280",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",minWidth:80}}>ior_defect</th>
+                      <th scope="col" style={{padding:"5px 8px",fontSize:8,color:"#6b7280",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",minWidth:200}}>ior_attribution</th>
+                      <th scope="col" style={{padding:"5px 8px",fontSize:8,color:"#6b7280",textAlign:"right",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",width:60}}>n</th>
+                      <th scope="col" style={{padding:"5px 8px",minWidth:120}}/>
                     </tr></thead>
                     <tbody>
                       {filteredAttribs.map((row,i)=>{
                         const dc=DefTypeColor[row.defect]||PURPLE;
                         const maxAtt=Math.max(...filteredAttribs.map(r=>r.count),1);
-                        return(<tr key={i} style={{background:i%2===0?"#ffffff08":"transparent"}}>
+                        return(<tr key={i} data-geo-attr={row.defect} data-count={row.count}>
                           <td style={{padding:"4px 8px"}}><span style={{fontSize:9,fontWeight:700,color:dc,background:`${dc}18`,padding:"2px 6px",borderRadius:3,fontFamily:"Arial, Helvetica, sans-serif"}}>{row.defect}</span></td>
                           <td style={{padding:"4px 8px",fontSize:10,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{row.attribution}</td>
                           <td style={{padding:"4px 8px",fontSize:11,fontWeight:700,color:"#111827",textAlign:"right",fontFamily:"Arial, Helvetica, sans-serif"}}>{row.count.toLocaleString()}</td>
                           <td style={{padding:"4px 8px"}}>
-                            <div style={{height:6,background:"#ffffff",borderRadius:3,overflow:"hidden"}}>
+                            <div style={{height:6,background:"#f3f4f6",borderRadius:3,overflow:"hidden"}}>
                               <div style={{width:`${(row.count/maxAtt)*100}%`,height:"100%",background:dc,opacity:0.7,borderRadius:3}}/>
                             </div>
                           </td>
                         </tr>);
                       })}
                       <tr style={{borderTop:"1px solid #e5e7eb"}}>
-                        <td colSpan={2} style={{padding:"5px 8px",fontSize:9,fontWeight:700,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",textTransform:"uppercase"}}>Total</td>
-                        <td style={{padding:"5px 8px",fontSize:12,fontWeight:800,color:"#111827",textAlign:"right",fontFamily:"Arial, Helvetica, sans-serif"}}>{filteredAttribs.reduce((s,r)=>s+r.count,0).toLocaleString()}</td>
+                        <td colSpan={2} style={{padding:"5px 8px",fontSize:9,fontWeight:700,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",textTransform:"uppercase"}}>{t("geoTotal")}</td>
+                        <td data-kpi="geo-attr-total" style={{padding:"5px 8px",fontSize:12,fontWeight:800,color:"#111827",textAlign:"right",fontFamily:"Arial, Helvetica, sans-serif"}}>{filteredAttribs.reduce((s,r)=>s+r.count,0).toLocaleString()}</td>
                         <td/>
                       </tr>
                     </tbody>
@@ -3050,43 +3236,40 @@ function DashboardInner() {
               </div>
 
               {/* Driver matrix */}
-              <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:16}}>
-                <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>{t("geoDriverMatrix")} — {GEO_DATA.year}</div>
+              <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:16,minWidth:0}}>
+                <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>{t("geoDriverMatrix")} — {scopeLabel}</div>
                 <div style={{overflowX:"auto"}}>
                   <table style={{width:"100%",borderCollapse:"separate",borderSpacing:"2px 2px",minWidth:700}}>
                     <thead><tr>
-                      <th style={{padding:"5px 8px",fontSize:8,color:"#9ca3af",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",minWidth:180}}>Last Name, First Name</th>
-                      {geoDefectFilter.map(dt=>(
-                        <th key={dt} style={{padding:"5px 6px",fontSize:8,color:DefTypeColor[dt]||PURPLE,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:800,width:50}}>{dt}</th>
-                      ))}
-                      <th style={{padding:"5px 8px",fontSize:8,color:"#15803d",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:800,width:55}}>Total</th>
-                      <th style={{padding:"5px 8px",minWidth:80}}/>
+                      <th scope="col" style={{padding:"5px 8px",fontSize:8,color:"#6b7280",textAlign:"left",fontFamily:"Arial, Helvetica, sans-serif",minWidth:180}}>{t("driver")}</th>
+                      {typesOn.map(dt=>(<th key={dt} scope="col" style={{padding:"5px 6px",fontSize:8,color:DefTypeColor[dt]||PURPLE,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:800,width:50}}>{dt}</th>))}
+                      <th scope="col" style={{padding:"5px 8px",fontSize:8,color:"#15803d",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:800,width:55}}>{t("geoTotal")}</th>
+                      <th scope="col" style={{padding:"5px 8px",minWidth:80}}/>
                     </tr></thead>
                     <tbody>
                       {driverRows.map((d,i)=>{
                         const isTop=i<3;
-                        return(<tr key={i} style={{background:isTop?"#f5f3ff":"transparent"}}>
-                          <td style={{padding:"4px 8px",fontSize:11,fontWeight:isTop?700:400,color:isTop?"#6d28d9":"#4b5563",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap"}}>{d.name}</td>
-                          {geoDefectFilter.map(dt=>{
+                        return(<tr key={d.tid} data-geo-driver={d.tid} data-count={d._filtTotal} style={{background:isTop?"#f5f3ff":"transparent"}}>
+                          <td style={{padding:"4px 8px",fontSize:11,fontWeight:isTop?700:400,color:isTop?"#6d28d9":"#4b5563",fontFamily:"Arial, Helvetica, sans-serif",whiteSpace:"nowrap"}}>{d.name===d.tid?<span style={{fontStyle:"italic",color:"#6b7280"}}>{d.tid}</span>:d.name}</td>
+                          {typesOn.map(dt=>{
                             const val=d[dt]||0;const dc=DefTypeColor[dt]||PURPLE;
-                            return(<td key={dt} style={{padding:"4px 6px",textAlign:"center",fontSize:10,fontWeight:val>20?700:400,color:val>30?dc:val>10?dc+"cc":"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",background:val>30?`${dc}15`:"transparent",borderRadius:2}}>{val||"·"}</td>);
+                            return(<td key={dt} style={{padding:"4px 6px",textAlign:"center",fontSize:10,fontWeight:val>20?700:400,color:val>30?dc:val>10?dc+"cc":"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",background:val>30?`${dc}15`:"transparent",borderRadius:2}}>{val||"·"}</td>);
                           })}
                           <td style={{padding:"4px 8px",textAlign:"center",fontSize:12,fontWeight:800,color:isTop?"#6d28d9":"#15803d",fontFamily:"Arial, Helvetica, sans-serif"}}>{d._filtTotal}</td>
                           <td style={{padding:"4px 8px"}}>
-                            <div style={{height:5,background:"#ffffff",borderRadius:3,overflow:"hidden"}}>
+                            <div style={{height:5,background:"#f3f4f6",borderRadius:3,overflow:"hidden"}}>
                               <div style={{width:`${(d._filtTotal/maxDriverTotal)*100}%`,height:"100%",background:PURPLE,opacity:0.6,borderRadius:3}}/>
                             </div>
                           </td>
                         </tr>);
                       })}
-                      {/* Total row */}
-                      {totalRow&&<tr style={{borderTop:"2px solid #e5e7eb",background:"#12101f"}}>
-                        <td style={{padding:"5px 8px",fontSize:9,fontWeight:800,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",textTransform:"uppercase"}}>Total</td>
-                        {geoDefectFilter.map(dt=>{
+                      {driverRows.length>0&&<tr style={{borderTop:"2px solid #e5e7eb",background:"#f9fafb"}}>
+                        <td style={{padding:"5px 8px",fontSize:9,fontWeight:800,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",textTransform:"uppercase"}}>{t("geoTotal")}</td>
+                        {typesOn.map(dt=>{
                           const val=totalRow[dt]||0;const dc=DefTypeColor[dt]||PURPLE;
                           return(<td key={dt} style={{padding:"5px 6px",textAlign:"center",fontSize:10,fontWeight:700,color:dc,fontFamily:"Arial, Helvetica, sans-serif"}}>{val.toLocaleString()}</td>);
                         })}
-                        <td style={{padding:"5px 8px",textAlign:"center",fontSize:12,fontWeight:800,color:"#111827",fontFamily:"Arial, Helvetica, sans-serif"}}>{geoDefectFilter.reduce((s,dt)=>s+(totalRow[dt]||0),0).toLocaleString()}</td>
+                        <td data-kpi="geo-driver-total" style={{padding:"5px 8px",textAlign:"center",fontSize:12,fontWeight:800,color:"#111827",fontFamily:"Arial, Helvetica, sans-serif"}}>{typesOn.reduce((s,dt)=>s+(totalRow[dt]||0),0).toLocaleString()}</td>
                         <td/>
                       </tr>}
                     </tbody>
@@ -3102,34 +3285,32 @@ function DashboardInner() {
                 <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:14,paddingBottom:8,borderBottom:"1px solid #e5e7eb"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                     <span>{t("geoFilter")}</span>
-                    <button onClick={()=>setGeoDefectFilter([...GEO_DATA.defectTypes])} style={{background:"transparent",border:"none",color:"#d1d5db",fontSize:8,cursor:"pointer",fontFamily:"Arial, Helvetica, sans-serif"}}>ALL</button>
+                    <button className="dsp-pill" onClick={()=>setGeoDefectFilter([...GEO_TYPES])} style={{background:"transparent",border:"1px solid #9ca3af",color:"#4b5563",fontSize:8,cursor:"pointer",fontFamily:"Arial, Helvetica, sans-serif",borderRadius:4,padding:"1px 6px"}}>{t("allStations")}</button>
                   </div>
                 </div>
-                {/* Site filter */}
-                <div style={{fontSize:8,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",marginBottom:8}}>Site</div>
-                {["ALL",...GEO_DATA.sites.map(s=>s.key)].map(sk=>{
+                <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",marginBottom:8}}>{t("geoSite")}</div>
+                {["ALL",...geo.sites.map(s=>s.key)].map(sk=>{
                   const isSel=sk==="ALL"?!geoSiteFilter:geoSiteFilter===sk;
                   const dc=sk==="ALL"?"#6b7280":(DEPOT_COLORS[sk]||PURPLE);
-                  return(<div key={sk} onClick={()=>setGeoSiteFilter(sk==="ALL"?null:(geoSiteFilter===sk?null:sk))} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 6px",marginBottom:4,cursor:"pointer",borderRadius:5,background:isSel?`${dc}15`:"transparent",border:`1px solid ${isSel?dc+"40":"transparent"}`}}>
-                    <div style={{width:10,height:10,borderRadius:2,background:isSel?dc:"#e5e7eb",border:`1px solid ${isSel?dc:"#d1d5db"}`,flexShrink:0}}/>
-                    <span style={{fontSize:10,color:isSel?dc:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:isSel?700:400}}>{sk}</span>
-                  </div>);
+                  return(<button key={sk} className="dsp-pill" aria-pressed={isSel} onClick={()=>setGeoSiteFilter(sk==="ALL"?null:(geoSiteFilter===sk?null:sk))} style={{display:"flex",width:"100%",alignItems:"center",gap:8,padding:"4px 6px",marginBottom:4,cursor:"pointer",borderRadius:5,background:isSel?`${dc}15`:"transparent",border:`1px solid ${isSel?dc+"60":"transparent"}`}}>
+                    <Chk on={isSel} color={dc}/>
+                    <span style={{fontSize:10,color:isSel?dc:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:isSel?700:400}}>{sk==="ALL"?t("geoAllSites"):sk}</span>
+                  </button>);
                 })}
                 <div style={{borderTop:"1px solid #e5e7eb",margin:"12px 0"}}/>
-                {/* ior_defect filter */}
-                <div style={{fontSize:8,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",marginBottom:8}}>ior_defect in Table Order</div>
+                <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase",marginBottom:8}}>{t("geoDefectOrder")}</div>
                 {defTypes.map(dt=>{
                   const isSel=geoDefectFilter.includes(dt);const dc=DefTypeColor[dt]||PURPLE;
-                  return(<div key={dt} onClick={()=>toggleDefect(dt)} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 6px",marginBottom:4,cursor:"pointer",borderRadius:5,background:isSel?`${dc}10`:"transparent"}}>
-                    <div style={{width:10,height:10,borderRadius:2,background:isSel?dc:"#e5e7eb",border:`1px solid ${isSel?dc:"#d1d5db"}`,flexShrink:0}}/>
-                    <span style={{fontSize:10,color:isSel?dc:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:isSel?600:400}}>{dt}</span>
-                    <span style={{marginLeft:"auto",fontSize:9,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif"}}>{GEO_DATA.defectTotals[dt]?.count}</span>
-                  </div>);
+                  return(<button key={dt} className="dsp-pill" aria-pressed={isSel} data-geo-toggle={dt} onClick={()=>toggleDefect(dt)} style={{display:"flex",width:"100%",alignItems:"center",gap:8,padding:"4px 6px",marginBottom:4,cursor:"pointer",borderRadius:5,background:isSel?`${dc}10`:"transparent",border:"1px solid transparent"}}>
+                    <Chk on={isSel} color={dc}/>
+                    <span style={{fontSize:10,color:isSel?dc:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif",fontWeight:isSel?600:400}}>{dt}</span>
+                    <span style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{geo.totals[dt]||0}</span>
+                  </button>);
                 })}
                 <div style={{borderTop:"1px solid #e5e7eb",margin:"12px 0"}}/>
                 <div style={{display:"flex",justifyContent:"space-between",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>
-                  <span>ior_defect Total</span>
-                  <span style={{color:"#111827",fontWeight:700}}>{geoDefectFilter.reduce((s,dt)=>s+(GEO_DATA.defectTotals[dt]?.count||0),0).toLocaleString()}</span>
+                  <span>{t("geoDefectTotal")}</span>
+                  <span data-kpi="geo-panel-total" style={{color:"#111827",fontWeight:700}}>{headline.toLocaleString()}</span>
                 </div>
               </div>
             </div>)}
@@ -3139,20 +3320,23 @@ function DashboardInner() {
 
         {/* ── PRODUCTIVITY: STOPS PER ROUTE ── */}
         {selectedView==="productivity"&&(<>
+          <div data-kpi="prod-summary" style={{fontSize:10,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:12,lineHeight:1.6}}>
+            <b>{t("prodRange")}</b> {rangeLabel} / {yearLabel} ({periodsInRange.length} {t("periods")}) · <b>{t("prodPlotted")}</b> <span data-kpi="prod-plotted">{sprWeekly.length}</span> {t("weeksN")}{sprWeekly.length?` (${spanLabel(sprWeekly.map(r=>({year:r.year,n:weekNum(r.week)})))})`:""} · <b>{t("prodContributors")}</b> {prodDepots.join(", ")||"—"}{prodNoObs.length?<span style={{color:"#b45309"}}> · {t("prodNoObs")}: {prodNoObs.join(", ")}</span>:null}
+          </div>
           <div style={{display:"grid",gridTemplateColumns:isMobile?"repeat(2,1fr)":`repeat(${Math.min(4,Math.max(1,prodDepots.length))},1fr)`,gap:12,marginBottom:20}}>
             {prodDepots.map(d=>{const st=sprStats[d]; const tgt=st.target; const ratio=st.last!=null&&tgt?st.last/tgt:null; const col=ratio==null?"#4b5563":ratio<0.8?"#b91c1c":ratio<0.9?"#b45309":"#15803d"; const delta=st.last!=null&&st.prev!=null?st.last-st.prev:null; return(
-              <div key={d} style={{background:"#ffffff",border:`1px solid ${DEPOT_COLORS[d]}30`,borderLeft:`3px solid ${DEPOT_COLORS[d]}`,borderRadius:10,padding:isMobile?"14px":"16px 18px"}}>
-                <div style={{display:"flex",alignItems:"baseline",gap:8}}><span style={{fontSize:15,fontWeight:800,color:DEPOT_COLORS[d],fontFamily:"Arial, Helvetica, sans-serif"}}>{d}</span><span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{DEPOT_LABELS[d]}</span><span style={{marginLeft:"auto",fontSize:9,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>{st.lastWeek||"—"}</span></div>
+              <div key={d} data-row="prod" data-depot={d} data-last={st.last!=null?st.last.toFixed(2):""} style={{background:"#ffffff",border:`1px solid ${DEPOT_COLORS[d]}30`,borderLeft:`3px solid ${DEPOT_COLORS[d]}`,borderRadius:10,padding:isMobile?"14px":"16px 18px"}}>
+                <div style={{display:"flex",alignItems:"baseline",gap:8}}><span style={{fontSize:15,fontWeight:800,color:DEPOT_COLORS[d],fontFamily:"Arial, Helvetica, sans-serif"}}>{d}</span><span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{DEPOT_LABELS[d]}</span><span style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("lastObserved")} {st.lastWeek||"—"} · {st.weeks} {t("weeksN")}</span></div>
                 <div style={{display:"flex",alignItems:"baseline",gap:8,marginTop:8}}><span style={{fontSize:28,fontWeight:800,color:col,fontFamily:"Arial, Helvetica, sans-serif"}}>{st.last!=null?st.last.toFixed(1):"—"}</span><span style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("sprUnit")}</span>{delta!=null&&<span style={{fontSize:10,fontWeight:700,color:delta>=0?"#15803d":"#b91c1c",fontFamily:"Arial, Helvetica, sans-serif"}}>{delta>=0?"▲":"▼"} {Math.abs(delta).toFixed(1)}</span>}</div>
                 <div style={{display:"flex",gap:12,marginTop:8,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",flexWrap:"wrap"}}><span>{t("sprAvg")} <b style={{color:"#4b5563"}}>{st.avg!=null?st.avg.toFixed(1):"—"}</b></span><span>{t("sprTarget")} <b style={{color:"#4b5563"}}>{tgt!=null?tgt.toFixed(1):"—"}</b></span><span>{st.orders.toLocaleString()} {t("sprOrders").toLowerCase()} / {st.routes.toLocaleString()} {t("sprRoutes").toLowerCase()}</span></div>
               </div>);})}
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:20}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}}>
-              <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:0,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("sprTitle")} — {effectiveFrom} → {effectiveTo} / {yearLabel}</h3>
-              <button onClick={()=>setSprShowValues(v=>!v)} style={{background:sprShowValues?"#e5e7eb":"transparent",border:sprShowValues?"1px solid #9ca3af":"1px solid #e5e7eb",color:sprShowValues?"#111827":"#9ca3af",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:9,fontWeight:600,fontFamily:"Arial, Helvetica, sans-serif"}}>{t("sprValues")}</button>
+              <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:0,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("sprTitle")} — {t("prodPlotted")}: {sprWeekly.length?spanLabel(sprWeekly.map(r=>({year:r.year,n:weekNum(r.week)}))):"—"} ({t("prodRange")} {rangeLabel} / {yearLabel})</h3>
+              <button className="dsp-pill" aria-pressed={sprShowValues} onClick={()=>setSprShowValues(v=>!v)} style={{...minBtn(sprShowValues),fontSize:9}}>{t("sprValues")}</button>
             </div>
-            {sprWeekly.length===0 ? <div style={{padding:"40px 0",textAlign:"center",fontSize:11,color:"#9ca3af",fontFamily:"Arial, Helvetica, sans-serif"}}>— no data in range —</div> : (
+            {sprWeekly.length===0 ? <div data-kpi="prod-empty" style={{padding:"40px 0",textAlign:"center",fontSize:11,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>— {t("noObs")}: {selectedDepots.join(", ")} · {t("coverage")} {spanLabel(periods.filter(p=>p.prod.size))} —</div> : (
             <ResponsiveContainer width="100%" height={isMobile?260:360}>
               <LineChart data={sprWeekly} margin={{top:18,right:isMobile?10:30,bottom:5,left:0}}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb"/>
@@ -3178,22 +3362,22 @@ function DashboardInner() {
                 {prodDepots.map(d=>(<tr key={d}>
                   <td style={{padding:"5px 6px",fontSize:11,fontWeight:700,color:DEPOT_COLORS[d],fontFamily:"Arial, Helvetica, sans-serif"}}>{d}</td>
                   <td style={{padding:"5px 6px",fontSize:10,color:"#4b5563",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif"}}>{SPR_TARGET[d]!=null?SPR_TARGET[d].toFixed(1):"—"}</td>
-                  {sprWeekly.map(r=>{const v=r[d];const c=sprCell(v,SPR_TARGET[d]);return(<td key={r.label} title={v!=null?`${r[d+"_o"]} orders / ${r[d+"_r"]} routes`:""} style={{padding:"5px 4px",fontSize:10,fontWeight:600,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",borderRadius:3,background:c.bg,color:c.color}}>{v!=null?v.toFixed(1):"·"}</td>);})}
+                  {sprWeekly.map(r=>{const v=r[d];const c=sprCell(v,SPR_TARGET[d]);return(<td key={r.label} data-prod-cell={`${d}|${r.year}-${r.week}`} data-o={r[d+"_o"]??""} data-r={r[d+"_r"]??""} title={v!=null?`${r[d+"_o"]} ${t("sprOrders").toLowerCase()} / ${r[d+"_r"]} ${t("sprRoutes").toLowerCase()}`:""} style={{padding:"5px 4px",fontSize:10,fontWeight:600,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",borderRadius:3,background:c.bg,color:c.color}}>{v!=null?v.toFixed(1):"·"}</td>);})}
                 </tr>))}
                 <tr>
                   <td style={{padding:"5px 6px",fontSize:10,fontWeight:700,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif",borderTop:"1px solid #e5e7eb"}}>{t("sprNetwork")}</td>
                   <td style={{borderTop:"1px solid #e5e7eb"}}/>
-                  {sprWeekly.map(r=><td key={r.label} style={{padding:"5px 4px",fontSize:10,fontWeight:600,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",color:"#111827",borderTop:"1px solid #e5e7eb"}}>{r.network!=null?r.network.toFixed(1):"·"}</td>)}
+                  {sprWeekly.map(r=><td key={r.label} data-prod-net={`${r.year}-${r.week}`} style={{padding:"5px 4px",fontSize:10,fontWeight:600,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",color:"#111827",borderTop:"1px solid #e5e7eb"}}>{r.network!=null?r.network.toFixed(1):"·"}</td>)}
                 </tr>
               </tbody>
             </table>
           </div>
-          <div style={{marginTop:14,padding:"12px 16px",background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>{t("sprNote")}</div>
+          <div style={{marginTop:14,padding:"12px 16px",background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>{t("sprNote")} {t("prodNote")}</div>
         </>)}
 
         {/* FOOTER */}
         <div style={{textAlign:"center",padding:"20px 0 8px",marginTop:24,borderTop:"1px solid #e5e7eb"}}>
-          <p style={{fontSize:9,color:"#d1d5db",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1}}><span onClick={()=>window.__dspLock&&window.__dspLock()} title="Lock dashboard" style={{cursor:"pointer",color:"#9ca3af"}}>🔒 LOCK</span> · {t("footer")} · {yearLabel} · {t("generated")} {new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}).toUpperCase()}</p>
+          <p style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1}}><button className="dsp-pill" onClick={()=>window.__dspLock&&window.__dspLock()} title="Lock dashboard" style={{cursor:"pointer",color:"#4b5563",background:"transparent",border:"none",fontSize:9,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1}}>🔒 LOCK</button> · {t("footer")} · {yearLabel} · {t("generated")} {new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}).toUpperCase()}</p>
         </div>
       </div>
     </div>
