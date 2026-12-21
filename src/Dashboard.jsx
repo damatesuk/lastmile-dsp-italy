@@ -270,6 +270,7 @@ const T = {
     // Productivity
     prodRange: "range", prodPlotted: "plotted", prodContributors: "contributors", prodNoObs: "no observations", prodNote: "Only weeks with orders and routes in the source are plotted; stations without observations in the range are listed but not ranked.",
     // Shared
+    unionTitle: "Union membership — aggregate by station", unionSub: "payroll dues mandates, {m} · {n} members company-wide · counts only", unionMembers: "members", unionNone: "no dues mandate on file", unionNote: "Counts only, by design: union membership is special-category data (GDPR art. 9) and the Statuto dei Lavoratori (art. 8, 28) bars using it outside the dues mandate, so no individual label appears anywhere in this dashboard. Station = where the member delivered most in W27–W51'26.", unionClosed: "closed — not in the Oct-26 payroll",
     na: "n/a", week1: "week", weeksN: "weeks", of: "of", source: "source",
   },
   "it": {
@@ -355,6 +356,7 @@ const T = {
     geoSource: "Fonte: Lighthouse Order Level View · {range} · totale, grafico per tipo, tabella attribuzioni, matrice autisti e mappa condividono questo ambito (anno / settimane / stazioni globali + i filtri stazione e tipo qui)", geoNoData: "nessun dato a livello ordine per questa selezione — copertura {range}", geoUnscoped: "Le stazioni senza righe a livello ordine nella selezione non sono disegnate.",
     pipNoFeed: "nessun feed giornaliero per {s} in questa settimana — l'export giornaliero copre {range} per {stations}", pipDaysScope: "giorni con ordini per la selezione",
     prodRange: "range", prodPlotted: "tracciate", prodContributors: "stazioni", prodNoObs: "nessuna osservazione", prodNote: "Sono tracciate solo le settimane con ordini e route nella fonte; le stazioni senza osservazioni nel range sono elencate ma non classificate.",
+    unionTitle: "Iscrizione sindacale — aggregato per stazione", unionSub: "deleghe trattenute in busta paga, {m} · {n} iscritti in azienda · solo conteggi", unionMembers: "iscritti", unionNone: "nessuna delega registrata", unionNote: "Solo conteggi, per scelta: l'iscrizione sindacale è un dato di categoria particolare (GDPR art. 9) e lo Statuto dei Lavoratori (art. 8, 28) ne vieta l'uso fuori dalla delega; per questo nessuna etichetta individuale compare nel cruscotto. Stazione = dove l'iscritto ha consegnato di più in S27–S51'26.", unionClosed: "chiusa — non nel cedolino di ott-26",
     na: "n/d", week1: "settimana", weeksN: "settimane", of: "di", source: "fonte",
   },
   "es": {
@@ -440,6 +442,7 @@ const T = {
     geoSource: "Fuente: Lighthouse Order Level View · {range} · el total, el gráfico por tipo, la tabla de atribuciones, la matriz de conductores y el mapa comparten este ámbito (año / semanas / estaciones globales + los filtros de estación y tipo de aquí)", geoNoData: "sin datos a nivel pedido para esta selección — cobertura {range}", geoUnscoped: "Las estaciones sin filas a nivel pedido en la selección no se dibujan.",
     pipNoFeed: "sin feed diario para {s} en esta semana — el export diario cubre {range} para {stations}", pipDaysScope: "días con pedidos para la selección",
     prodRange: "rango", prodPlotted: "dibujadas", prodContributors: "estaciones", prodNoObs: "sin observaciones", prodNote: "Solo se dibujan las semanas con pedidos y rutas en la fuente; las estaciones sin observaciones en el rango se listan pero no se clasifican.",
+    unionTitle: "Afiliación sindical — agregado por estación", unionSub: "mandatos de cuota en nómina, {m} · {n} afiliados en la empresa · solo recuentos", unionMembers: "afiliados", unionNone: "sin mandato de cuota registrado", unionNote: "Solo recuentos, a propósito: la afiliación sindical es dato de categoría especial (RGPD art. 9) y el Statuto dei Lavoratori (art. 8, 28) impide usarla fuera del mandato de cuota; por eso ninguna etiqueta individual aparece en el panel. Estación = donde el afiliado entregó más en S27–S51'26.", unionClosed: "cerrada — no está en la nómina de oct-26",
     na: "n/d", week1: "semana", weeksN: "semanas", of: "de", source: "fuente",
   }
 };
@@ -1996,6 +1999,13 @@ function PipTab({ selectedDepots, allSelected, periodsInRange, withYear, focus, 
   );
 }
 
+// ─── AFFILIAZIONE SINDACALE — sólo agregados por estación. Fuente: «Distinta trattenute sindacali», Last Mile Solution Srl,
+// octubre 2026 (mandatos de cuota). Sin nombres ni TIDs: la afiliación es dato de categoría especial (RGPD art. 9) y el Statuto
+// dei Lavoratori (art. 8 y 28) impide usarla fuera del mandato de cuota — por eso el dashboard sólo muestra recuentos.
+// Estación = la de más entregas del afiliado en W27–W51/26 (3 nombres sin correspondencia asignados por la sede sindical: Roma → UIT4).
+const UNION_AGG = { period: "2026-10", total: 48, unions: ["CGIL", "UIL", "SI COBAS"],
+  byStation: { UIT4: { CGIL: 15, UIL: 16, "SI COBAS": 0 }, UIT1: { CGIL: 3, UIL: 0, "SI COBAS": 11 }, UIL7: { CGIL: 0, UIL: 0, "SI COBAS": 3 }, UBA1: { CGIL: 0, UIL: 0, "SI COBAS": 0 } } };
+
 function getStatusConfig(d) {
   if (!d || d.late == null) return {bg:"#e5e7eb",border:"#d1d5db",text:"#4b5563",label:"NO DATA",key:"stNoData",icon:"?"};
   if (d.late > 6 || (d.fondCtrl != null && d.fondCtrl > 2)) return {bg:"#fef2f2",border:"#dc2626",text:"#b91c1c",label:"CRITICAL",key:"stCritical",icon:"◆"};
@@ -2573,6 +2583,26 @@ function DashboardInner() {
         {selectedView==="overview"&&(<>
           <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":selectedDepots.length===1?"1fr":"repeat(2,1fr)",gap:12,marginBottom:24}}>
             {selectedDepots.map(d=>(<DepotCard key={d} depot={d} weekData={filteredDepotData[d]||[]} t={t} latestP={latestP}/>))}
+          </div>
+          {/* afiliación sindical: sólo agregados por estación (ver UNION_AGG) */}
+          <div data-kpi="union-card" style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:24}}>
+            <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 2px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("unionTitle")}</h3>
+            <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:10}}>{t("unionSub").replace("{m}", `${t("months")[+UNION_AGG.period.slice(5)-1]} ${UNION_AGG.period.slice(0,4)}`).replace("{n}", UNION_AGG.total)}</div>
+            <div style={{overflowX:"auto"}}>
+              <table style={{borderCollapse:"separate",borderSpacing:3,minWidth:420}}>
+                <thead><tr>{[t("depot"),...UNION_AGG.unions,t("total")].map((h,i)=>(<th key={h} scope="col" style={{padding:"6px 10px",fontSize:8,color:"#6b7280",textAlign:i===0?"left":"center",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{h}</th>))}</tr></thead>
+                <tbody>{selectedDepots.map(d=>{const a=UNION_AGG.byStation[d];const tot=a?UNION_AGG.unions.reduce((s,u)=>s+(a[u]||0),0):null;return(<tr key={d} data-row="union" data-depot={d} data-total={tot??""}>
+                  <td style={{padding:"6px 10px",fontSize:12,fontWeight:700,color:DEPOT_COLORS[d],fontFamily:"Arial, Helvetica, sans-serif"}}>{d}</td>
+                  {a?UNION_AGG.unions.map(u=><td key={u} style={{padding:"6px 10px",fontSize:12,fontWeight:600,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",color:a[u]?"#111827":"#9ca3af"}}>{a[u]||"·"}</td>):<td colSpan={UNION_AGG.unions.length} style={{padding:"6px 10px",fontSize:10,color:"#6b7280",textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif"}}>{t("unionClosed")}</td>}
+                  <td style={{padding:"6px 10px",fontSize:12,fontWeight:800,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",color:tot?"#111827":"#9ca3af"}}>{a?(tot||t("unionNone")):"—"}</td>
+                </tr>);})}
+                <tr><td style={{padding:"6px 10px",fontSize:10,fontWeight:700,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif",borderTop:"1px solid #e5e7eb"}}>{t("total")}</td>
+                  {UNION_AGG.unions.map(u=><td key={u} style={{padding:"6px 10px",fontSize:12,fontWeight:700,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",borderTop:"1px solid #e5e7eb"}}>{selectedDepots.reduce((s,d)=>s+(UNION_AGG.byStation[d]?.[u]||0),0)}</td>)}
+                  <td data-kpi="union-total" style={{padding:"6px 10px",fontSize:12,fontWeight:800,textAlign:"center",fontFamily:"Arial, Helvetica, sans-serif",borderTop:"1px solid #e5e7eb"}}>{selectedDepots.reduce((s,d)=>s+UNION_AGG.unions.reduce((x,u)=>x+(UNION_AGG.byStation[d]?.[u]||0),0),0)} {t("unionMembers")}</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div style={{fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:8,lineHeight:1.5}}>{t("unionNote")}</div>
           </div>
           <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:10,padding:"20px",marginBottom:24}}>
             <h3 style={{fontSize:11,fontWeight:700,color:"#6b7280",margin:"0 0 4px",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1,textTransform:"uppercase"}}>{t("networkLate")} — {rangeLabel} / {yearLabel}</h3>
