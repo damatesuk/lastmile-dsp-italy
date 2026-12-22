@@ -5,7 +5,7 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' unpkg.com; style-src 'self' 'unsafe-inline' unpkg.com fonts.googleapis.com; font-src 'self' fonts.gstatic.com; img-src 'self' data: blob: *.tile.openstreetmap.org server.arcgisonline.com *.arcgisonline.com *.cloudfront.net; connect-src 'self' *.tile.openstreetmap.org server.arcgisonline.com *.arcgisonline.com unpkg.com fonts.googleapis.com fonts.gstatic.com;"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' unpkg.com; style-src 'self' 'unsafe-inline' unpkg.com fonts.googleapis.com; font-src 'self' fonts.gstatic.com; img-src 'self' data: blob: *.tile.openstreetmap.org server.arcgisonline.com *.arcgisonline.com *.cloudfront.net; connect-src 'self' https://mdplsjfxixrxhrbdvffi.supabase.co wss://mdplsjfxixrxhrbdvffi.supabase.co *.tile.openstreetmap.org server.arcgisonline.com *.arcgisonline.com unpkg.com fonts.googleapis.com fonts.gstatic.com;"
 
 [[redirects]]
   from = "/*"
