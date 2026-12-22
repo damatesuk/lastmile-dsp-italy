@@ -269,13 +269,23 @@ def load_run(settings, run_dir, command="load", args=None):
     """Carga las filas jsonl de una ejecución en Supabase: registra la ejecución y los artefactos, enlaza artifact_id por hash, upsert idempotente, scorecard con histórico."""
     from .loader import Supabase
     sb = Supabase(settings.supabase_url, settings.supabase_key, rest_prefix=settings.rest_prefix)
-    run_dir = Path(run_dir)
+    run_dir = Path(run_dir).expanduser()
+    if not (run_dir / "rows").is_dir():
+        # ruta relativa al directorio de ejecuciones (data/dspconsole/runs/<id>) o sólo el id de la ejecución
+        for cand in (settings.state_dir / "runs" / run_dir.name, settings.state_dir / "runs" / str(run_dir)):
+            if (cand / "rows").is_dir():
+                run_dir = cand
+                break
+        else:
+            raise SystemExit(f"ejecución no encontrada: {run_dir} (esperaba una carpeta con rows/; las ejecuciones están en {settings.state_dir / 'runs'})")
     meta = json.loads((run_dir / "collect.json").read_text(encoding="utf-8")) if (run_dir / "collect.json").exists() else {}
     run_id = sb.start_run(command, args or meta, host=socket.gethostname(), version=VERSION)
     summary = {}
     try:
-        idx_path = Path(meta.get("artifacts_index", ""))
-        index = json.loads(idx_path.read_text(encoding="utf-8")) if idx_path.exists() else []
+        idx_path = Path(meta["artifacts_index"]) if meta.get("artifacts_index") else None
+        if idx_path and not idx_path.is_file():
+            idx_path = run_dir.parent.parent / "raw" / run_dir.name / "index.json"      # mismo id de ejecución bajo raw/
+        index = json.loads(idx_path.read_text(encoding="utf-8")) if idx_path and idx_path.is_file() else []
         art_ids = sb.register_artifacts(run_id, index) if index else {}
         # semanas de reporting cubiertas
         if meta.get("from") and meta.get("to"):
