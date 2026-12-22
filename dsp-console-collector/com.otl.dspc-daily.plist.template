@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Plantilla: setup_mac.sh sustituye __ROOT__ / __HOUR__ / __MINUTE__ y la instala en ~/Library/LaunchAgents/com.otl.dspc-daily.plist -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.otl.dspc-daily</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>__ROOT__/daily_dspc.sh</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>__HOUR__</integer><key>Minute</key><integer>__MINUTE__</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>__ROOT__/logs/launchd.out.log</string>
+  <key>StandardErrorPath</key><string>__ROOT__/logs/launchd.err.log</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string><key>HOME</key><string>__HOME__</string></dict>
+</dict></plist>

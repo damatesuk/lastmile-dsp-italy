@@ -23,7 +23,11 @@ QUALITY_SETS = [
     ("da_dsp_weekly_rts", "Weekly", {}, True),
     ("da_dsp_daily_rts_deep_dive", "Daily", {"program": "{program}"}, True),
     ("da_dsp_station_daily_supplemental_quality", "Daily", {}, True),
+    # página «Addetti alla consegna» (delivery_associate): motivos RTS por conductor y día, PSB diario por conductor
+    ("da_dsp_daily_rts", "Daily", {}, True),
+    ("da_dsp_daily_psb", "Daily", {}, True),
 ]
+COMPANY_STATION = "ALL"   # pseudo-estación de la consola: totales de la empresa (todas las estaciones del DSP)
 
 
 def _get_set(sess, store, dataset, station, dsp_code, time_frame, frm, to, extra=None, period_kind="range"):
@@ -170,8 +174,21 @@ def da_rows(station, perf_rows, quality_rows, artifact_id=None, retrieved_at=Non
     return out
 
 
-def page_manifest(sess, store, page_ids=("dsp_dashboard_overview", "station_dsp_metrics", "dsp_delivery_overview")):
-    """Manifiesto de datasets/campos a partir de getPageConfig (declarativo)."""
+PAGE_IDS = ("dsp_dashboard_overview", "station_dsp_metrics", "dsp_delivery_overview", "dsp_quality", "dsp_safety", "delivery_associate", "dsp_supp_reports")
+
+
+def _cols(t):
+    return [{"field": c.get("field") or c.get("dataField") or c.get("key"), "title": c.get("title") or c.get("header")} for c in t.get("columns") or []]
+
+
+def _tpl_list(pc, key):
+    v = pc.get(key) or []
+    return list(v.values()) if isinstance(v, dict) else v
+
+
+def page_manifest(sess, store, page_ids=PAGE_IDS, config_dir=None):
+    """Manifiesto de datasets/campos a partir de getPageConfig (declarativo). Con config_dir guarda además la configuración
+    completa de cada página en pageconfig_<pid>.json (gitignored) para poder replicar tablas/gráficos sin volver a la consola."""
     out = {}
     for pid in page_ids:
         try:
@@ -180,15 +197,25 @@ def page_manifest(sess, store, page_ids=("dsp_dashboard_overview", "station_dsp_
             out[pid] = {"error": str(e)}
             continue
         store.save(f"performance.pageConfig.{pid}", None, "snapshot", pid, {"path": "/performance/api/v1/getPageConfig", "params": {"page": pid}}, body)
+        if config_dir:
+            (config_dir / f"pageconfig_{pid}.json").write_bytes(body if isinstance(body, bytes) else json.dumps(data, ensure_ascii=False).encode("utf-8"))
         pc = (data or {}).get("pageConfiguration") or {}
         out[pid] = {
+            "format": "new" if pc.get("sectionGroupTemplates") or pc.get("tabTemplates") else "old",
+            "dataSourceIds": [d.get("id") for d in _tpl_list(pc, "dataSources")],
+            "sections": [{"id": g.get("id"), "title": g.get("title"), "tabs": g.get("tabIds") or g.get("tabs")} for g in _tpl_list(pc, "sectionGroupTemplates")],
+            "charts": [{"id": t.get("id"), "title": t.get("title"), "dataSourceId": (t.get("dataSource") or {}).get("id") or t.get("dataSourceId"),
+                        "fields": [m.get("field") or m.get("dataField") or m.get("key") for m in (t.get("metrics") or t.get("series") or t.get("lines") or [])]} for t in _tpl_list(pc, "chartTemplates")],
+            "sheets": [{"id": t.get("id"), "title": t.get("title"), "columns": _cols(t)} for t in _tpl_list(pc, "sheetTemplates")],
+            "workforceTables": [{"id": t.get("id"), "title": t.get("title"), "columns": _cols(t)} for t in _tpl_list(pc, "workforceTableTemplates")],
+            "dashboardMetrics": [{"id": t.get("id"), "title": t.get("title"), "field": t.get("field") or t.get("dataField")} for t in _tpl_list(pc, "dashboardMetricTemplates")],
             "title": (pc.get("pageTemplate") or {}).get("title"),
-            "dataSources": [{"id": d.get("id"), "dateConfig": d.get("dateConfig")} for d in pc.get("dataSources") or []],
-            "tabs": [{"id": t.get("id"), "timeFrame": t.get("timeFrame"), "dataSourceIds": t.get("dataSourceIds"), "picker": t.get("timePicker")} for t in pc.get("tabTemplates") or []],
-            "tables": [{"id": t.get("id"), "table": (t.get("dataSource") or {}).get("ddbTable"), "csv": bool(t.get("csvDownloadFormat")),
-                        "columns": [{"field": c.get("field") or c.get("dataField") or c.get("key"), "title": c.get("title") or c.get("header")} for c in t.get("columns") or []]} for t in pc.get("tableTemplates") or []],
-            "scores": [{"id": s.get("id"), "title": s.get("title"), "value": s.get("scoreValue"), "tier": s.get("tierValue"), "table": (s.get("dataSource") or {}).get("ddbTable")} for s in pc.get("scoreTemplates") or []],
-            "scoreSummaries": [{"id": s.get("id"), "table": (s.get("dataSource") or {}).get("ddbTable"), "categories": [c.get("title") for c in s.get("categories") or []]} for s in pc.get("scoreSummaryTemplates") or []],
+            "dataSources": [{"id": d.get("id"), "dateConfig": d.get("dateConfig"), "provider": d.get("dataProviderId")} for d in _tpl_list(pc, "dataSources")],
+            "tabs": [{"id": t.get("id"), "title": t.get("title"), "timeFrame": t.get("timeFrame"), "dataSourceIds": t.get("dataSourceIds"), "picker": t.get("timePicker")} for t in _tpl_list(pc, "tabTemplates")],
+            "tables": [{"id": t.get("id"), "title": t.get("title"), "table": (t.get("dataSource") or {}).get("ddbTable"), "dataSourceId": (t.get("dataSource") or {}).get("id") or t.get("dataSourceId"),
+                        "csv": bool(t.get("csvDownloadFormat")), "columns": _cols(t)} for t in _tpl_list(pc, "tableTemplates")],
+            "scores": [{"id": s.get("id"), "title": s.get("title"), "value": s.get("scoreValue"), "tier": s.get("tierValue"), "table": (s.get("dataSource") or {}).get("ddbTable")} for s in _tpl_list(pc, "scoreTemplates")],
+            "scoreSummaries": [{"id": s.get("id"), "table": (s.get("dataSource") or {}).get("ddbTable"), "categories": [c.get("title") for c in s.get("categories") or []]} for s in _tpl_list(pc, "scoreSummaryTemplates")],
         }
     return out
 

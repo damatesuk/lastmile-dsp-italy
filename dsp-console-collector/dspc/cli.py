@@ -80,8 +80,8 @@ def cmd_discover(settings, args):
                                                         "operating_entity": a.get("operatingEntity"), "program": ",".join(a.get("programTypes") or []), "time_zone": a.get("timeZone"),
                                                         "dsp_code": settings.dsp_code, "dsp_id": settings.dsp_id or None, "provider_id": settings.provider_id or None}
         inv_regions = invoices.fetch_regions(s, store)
-        manifest = performance.page_manifest(s, store)
-    settings.state_dir.mkdir(parents=True, exist_ok=True)
+        settings.state_dir.mkdir(parents=True, exist_ok=True)
+        manifest = performance.page_manifest(s, store, config_dir=settings.state_dir)
     settings.stations_file.write_text(json.dumps(stations, indent=1, ensure_ascii=False), encoding="utf-8")
     (settings.state_dir / "invoice_regions.json").write_text(json.dumps([{"regionID": r.get("regionID"), "regionName": r.get("regionName"),
         "serviceAreas": [{"id": a.get("serviceAreaID"), "name": a.get("serviceAreaName"), "station": a.get("defaultStationCode")} for a in r.get("serviceAreas") or []]} for r in inv_regions], indent=1, ensure_ascii=False), encoding="utf-8")
@@ -156,12 +156,16 @@ def collect(settings, station, k_from, k_to, sources, run_id, store, run_dir, wi
                 counts["station_week_scorecard"] = _write_rows(run_dir, "station_week_scorecard", rows)
             if "da" in sources:
                 counts["da_week_metrics"] = _write_rows(run_dir, "da_week_metrics", performance.da_rows(station, data.get("da_dsp_station_weekly_performance", []), data.get("da_dsp_station_weekly_quality", []), retrieved_at=now))
+        # totales de la empresa (station=ALL en la consola) se guardan como estación «ALL» — una vez por ejecución, no por estación
+        targets = [station] + ([performance.COMPANY_STATION] if settings.company_totals and station == settings.monitored_stations[0] else [])
         if "weekly" in sources:
-            data = performance.fetch_weekly(s, store, station, settings.dsp_code, k_from, k_to, datasets=["dsp_weekly_supplemental_quality"])
-            counts["station_metrics_weekly"] = _write_rows(run_dir, "station_metrics_weekly", performance.supplemental_rows(station, data["dsp_weekly_supplemental_quality"], "week", retrieved_at=now))
+            for st_code in targets:
+                data = performance.fetch_weekly(s, store, st_code, settings.dsp_code, k_from, k_to, datasets=["dsp_weekly_supplemental_quality"])
+                counts["station_metrics_weekly"] = counts.get("station_metrics_weekly", 0) + _write_rows(run_dir, "station_metrics_weekly", performance.supplemental_rows(st_code, data["dsp_weekly_supplemental_quality"], "week", retrieved_at=now))
         if "daily" in sources:
-            rows = performance.fetch_daily(s, store, station, settings.dsp_code, d_from, d_to)
-            counts["station_metrics_daily"] = _write_rows(run_dir, "station_metrics_daily", performance.supplemental_rows(station, rows, "day", retrieved_at=now))
+            for st_code in targets:
+                rows = performance.fetch_daily(s, store, st_code, settings.dsp_code, d_from, d_to)
+                counts["station_metrics_daily"] = counts.get("station_metrics_daily", 0) + _write_rows(run_dir, "station_metrics_daily", performance.supplemental_rows(st_code, rows, "day", retrieved_at=now))
         if "quality" in sources:
             # página Qualità: calidad diaria de estación, motivos RTS, deep-dive por conductor (RLS ops) → dsp.perf_rows
             # el parámetro `program` de la consola es el programa de reporting (AMZL / AMXL / …), no el programType del área de servicio (FLEXPRESS)
