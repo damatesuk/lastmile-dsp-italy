@@ -23,6 +23,7 @@ const L = {
     n2: "SSD sold hours = Lighthouse routes × block length (UIT1 and UIT4 2 h, UIL7 4 h). DIT8 sold hours = planned duration of submitted, non-suppressed work orders; DIT8 started on 03/12/2026.",
     n3: "Management = Supervisor, training and DIT8 station staff areas in Deputy. HQ staff are rostered but do not clock, so their line shows rostered hours and is excluded from the station totals.",
     n4: "No-show = published shift with no clock-in and no leave that day. Leave is attributed to the employee's usual area. Deputy holds no pay rates, so everything here is in hours, not euros.",
+    sickTitle: "Sick hours paid — hours and % of paid hours", sickSub: "Paid sick leave (Malattia) per station. % = sick hours ÷ paid hours of that station in the period (worked + management + paid leave).", gDay: "Day", gWeek: "Week", gMonth: "Month", periodCol: "Period", hrsCol: "Hours", sickPctLine: "Sick % (selected stations)",
     source: "Deputy data", to: "to", empty: "No stations selected." },
   it: { title: "Ore — ore pagate Deputy vs ore vendute ad Amazon", sub: "Timbrature, turni e assenze di Deputy a confronto con le route Amazon (SSD · Lighthouse) e i blocchi fatturabili (AMZL · DSP Console).",
     period: "Periodo", all: "Tutto il periodo", stations: "Stazioni", paid: "Ore pagate", paidSub: "lavorate + assenze retribuite", worked: "Ore autisti lavorate", sold: "Vendute ad Amazon", soldPct: "% venduto", unsold: "Ore non vendute",
@@ -33,6 +34,7 @@ const L = {
     n2: "Ore vendute SSD = route Lighthouse × durata del blocco (UIT1 e UIT4 2 h, UIL7 4 h). Ore vendute DIT8 = durata pianificata dei work order inviati e non soppressi; DIT8 è partita il 03/12/2026.",
     n3: "Gestione = aree Supervisor, formazione e staff di stazione DIT8 in Deputy. Il personale di sede è pianificato ma non timbra: la riga mostra le ore pianificate ed è esclusa dai totali di stazione.",
     n4: "Assenza senza timbratura = turno pubblicato senza timbratura né assenza quel giorno. Le assenze sono attribuite all'area abituale del dipendente. Deputy non contiene le tariffe: tutto è in ore, non in euro.",
+    sickTitle: "Ore di malattia pagate — ore e % delle ore pagate", sickSub: "Malattia retribuita per stazione. % = ore di malattia ÷ ore pagate della stazione nel periodo (lavorate + gestione + assenze retribuite).", gDay: "Giorno", gWeek: "Settimana", gMonth: "Mese", periodCol: "Periodo", hrsCol: "Ore", sickPctLine: "% malattia (stazioni selezionate)",
     source: "Dati Deputy", to: "al", empty: "Nessuna stazione selezionata." },
   es: { title: "Horas — horas pagadas (Deputy) frente a horas vendidas a Amazon", sub: "Fichajes, turnos y ausencias de Deputy frente a las rutas de Amazon (SSD · Lighthouse) y los bloques facturables (AMZL · DSP Console).",
     period: "Periodo", all: "Todo el periodo", stations: "Estaciones", paid: "Horas pagadas", paidSub: "trabajadas + ausencias retribuidas", worked: "Horas de conductor trabajadas", sold: "Vendidas a Amazon", soldPct: "% vendido", unsold: "Horas no vendidas",
@@ -43,6 +45,7 @@ const L = {
     n2: "Horas vendidas SSD = rutas de Lighthouse × duración del bloque (UIT1 y UIT4 2 h, UIL7 4 h). Horas vendidas DIT8 = duración planificada de las órdenes enviadas y no suprimidas; DIT8 empezó el 03/12/2026.",
     n3: "Gestión = áreas Supervisor, formación y personal de estación DIT8 en Deputy. El personal de sede está planificado pero no ficha: su fila muestra horas planificadas y queda fuera de los totales de estación.",
     n4: "Ausencia sin fichar = turno publicado sin fichaje ni ausencia ese día. Las ausencias se asignan al área habitual del empleado. Deputy no tiene tarifas: todo está en horas, no en euros.",
+    sickTitle: "Horas de baja médica pagadas — horas y % de las horas pagadas", sickSub: "Baja médica retribuida (Malattia) por estación. % = horas de baja ÷ horas pagadas de la estación en el periodo (trabajadas + gestión + ausencias retribuidas).", gDay: "Día", gWeek: "Semana", gMonth: "Mes", periodCol: "Periodo", hrsCol: "Horas", sickPctLine: "% baja médica (estaciones seleccionadas)",
     source: "Datos de Deputy", to: "a", empty: "Ninguna estación seleccionada." },
 };
 
@@ -73,7 +76,7 @@ export function aggregate(daily, dailyLast, stations, days) {
   }));
   a.paidLeave = a.sk + a.ij + a.pl; a.paid = a.w + a.mw + a.paidLeave;
   a.soldPct = a.wCmp > 0 ? 100 * a.sold / a.wCmp : null; a.unsold = a.n ? a.wCmp - a.sold : null;
-  a.mgmtPct = a.w + a.mw > 0 ? 100 * a.mw / (a.w + a.mw) : null; a.sickPct = a.paid > 0 ? 100 * a.sk / a.paid : null;
+  a.mgmtPct = a.w + a.mw > 0 ? 100 * a.mw / (a.w + a.mw) : null; a.sickPct = a.w + a.mw > 0 ? 100 * a.sk / a.paid : null;
   return a;
 }
 
@@ -98,11 +101,28 @@ export default function HoursTab({ daily, lang = "en", isMobile }) {
     return out;
   }, [daily, dailyLast, sel, days, lang]);
   const chart = useMemo(() => days.map(iso => { const a = aggregate(daily, dailyLast, sel, [iso]); return { day: dm(iso), worked: +a.w.toFixed(1), sold: a.n && !a.pend ? +a.sold.toFixed(1) : null, pct: a.pend === 0 && a.soldPct != null ? +a.soldPct.toFixed(1) : null }; }), [daily, dailyLast, sel, days]);
+  const [gran, setGran] = useState("week");
+  // Baja médica por periodo (día = días del periodo elegido; semana y mes = todo el rango de datos)
+  const sick = useMemo(() => {
+    const src = gran === "day" ? days : ALL_DAYS; const m = new Map();
+    src.forEach(iso => {
+      let key, label, note = "";
+      if (gran === "day") { key = iso; label = dm(iso); }
+      else if (gran === "week") { key = sundayOf(iso); label = "W" + amzWeek(key).week; }
+      else { key = iso.slice(0, 7); label = iso.slice(5, 7) + "/" + iso.slice(0, 4); }
+      if (!m.has(key)) m.set(key, { key, label, days: [] }); m.get(key).days.push(iso);
+    });
+    const rows = [...m.values()].map(b => ({ ...b, span: gran === "day" ? "" : `${dm(b.days[0])}–${dm(b.days[b.days.length - 1])}`, per: Object.fromEntries(sel.map(st => [st, aggregate(daily, dailyLast, [st], b.days)])), tot: aggregate(daily, dailyLast, sel, b.days) }));
+    return { rows, per: Object.fromEntries(sel.map(st => [st, aggregate(daily, dailyLast, [st], src)])), tot: aggregate(daily, dailyLast, sel, src) };
+  }, [gran, days, daily, dailyLast, sel]);
+  const sickChart = useMemo(() => sick.rows.map(b => ({ label: b.label, ...Object.fromEntries(sel.map(st => [st, +b.per[st].sk.toFixed(1)])), pct: b.tot.sickPct != null ? +b.tot.sickPct.toFixed(2) : null })), [sick, sel]);
   const weekRows = useMemo(() => weeks.map(w => ({ ...w, a: aggregate(daily, dailyLast, sel, w.days) })), [weeks, daily, dailyLast, sel]);
 
   const card = { background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 12, padding: isMobile ? 14 : 18, marginBottom: 16 };
   const th = { padding: "7px 8px", fontSize: 10, color: "#6b7280", textAlign: "right", fontWeight: 700, borderBottom: "1px solid #e5e7eb", whiteSpace: "nowrap", fontFamily: F };
   const td = { padding: "7px 8px", fontSize: 12, color: "#111827", textAlign: "right", borderBottom: "1px solid #f3f4f6", whiteSpace: "nowrap", fontFamily: F, fontVariantNumeric: "tabular-nums" };
+  const p2 = v => v == null ? "—" : v.toFixed(2) + "%";
+  const sickColor = v => v == null || v === 0 ? "#6b7280" : v >= 5 ? "#b91c1c" : v >= 3 ? "#b45309" : "#111827";
   const pctColor = v => v == null ? "#6b7280" : v >= 95 ? "#15803d" : v >= 88 ? "#b45309" : "#b91c1c";
   const tile = (key, label, value, sub, color) => (
     <div key={key} data-kpi={"hrs-" + key} style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 12, padding: "14px 16px" }}>
@@ -156,6 +176,46 @@ export default function HoursTab({ daily, lang = "en", isMobile }) {
                 <tr data-row="total" style={{ background: "#eef2ff" }}><td style={{ ...td, textAlign: "left", fontWeight: 800 }}>{t("total")}</td>{cells(tot)}</tr>
                 <tr data-row="hq"><td style={{ ...td, textAlign: "left", color: "#6b7280" }}>{t("hq")}<span style={{ fontSize: 10 }}> — {t("hqNote")}</span></td>
                   <td style={td}>{h(hq.mr)}</td><td style={td}>—</td><td style={td}>—</td><td style={td}>—</td><td style={td}>—</td><td style={td}>{h(hq.mw)}</td><td style={td}>—</td><td style={td}>{h(hq.paidLeave)}</td><td style={td}>{h(hq.sk)}</td><td style={td}>{h(hq.ul)}</td><td style={td}>—</td><td style={td}>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div style={card} data-kpi="hrs-sick">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end", justifyContent: "space-between", marginBottom: 10 }}>
+            <div><div style={{ fontSize: 13, fontWeight: 800 }}>{t("sickTitle")}</div><div style={{ fontSize: 11, color: "#6b7280", marginTop: 3, maxWidth: 760, lineHeight: 1.5 }}>{t("sickSub")}</div></div>
+            <div role="group" style={{ display: "flex", gap: 6 }}>
+              {[["day", "gDay"], ["week", "gWeek"], ["month", "gMonth"]].map(([g, k]) => (
+                <button key={g} type="button" data-kpi={"hrs-sick-" + g} aria-pressed={gran === g} onClick={() => setGran(g)} style={{ cursor: "pointer", border: `1px solid ${gran === g ? "#111827" : "#d1d5db"}`, background: gran === g ? "#111827" : "#ffffff", color: gran === g ? "#ffffff" : "#374151", borderRadius: 8, padding: "5px 12px", fontSize: 11, fontWeight: 700, fontFamily: F }}>{t(k)}</button>))}
+            </div>
+          </div>
+          <div style={{ width: "100%", height: 240, marginBottom: 10 }}>
+            <ResponsiveContainer>
+              <ComposedChart data={sickChart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#f3f4f6" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#6b7280", fontFamily: F }} interval={gran === "day" ? (isMobile ? 3 : 1) : 0} />
+                <YAxis yAxisId="h" tick={{ fontSize: 10, fill: "#6b7280", fontFamily: F }} width={44} />
+                <YAxis yAxisId="p" orientation="right" tick={{ fontSize: 10, fill: "#6b7280", fontFamily: F }} width={40} unit="%" />
+                <Tooltip contentStyle={{ fontFamily: F, fontSize: 11, borderRadius: 8, border: "1px solid #e5e7eb" }} />
+                <Legend wrapperStyle={{ fontFamily: F, fontSize: 11 }} />
+                {sel.map(st => <Bar key={st} isAnimationActive={false} yAxisId="h" stackId="sick" dataKey={st} name={st} fill={COLORS[st]} />)}
+                <Line isAnimationActive={false} yAxisId="p" dataKey="pct" name={t("sickPctLine")} stroke="#111827" strokeWidth={2} dot={{ r: 2 }} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+          <div style={{ overflowX: "auto", maxHeight: gran === "day" ? 420 : undefined, overflowY: gran === "day" ? "auto" : undefined }}>
+            <table data-kpi="hrs-sick-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr><th style={{ ...th, textAlign: "left" }} rowSpan={2}>{t("periodCol")}</th>{sel.map(st => <th key={st} colSpan={2} style={{ ...th, textAlign: "center", color: COLORS[st] }}>{st}</th>)}<th colSpan={2} style={{ ...th, textAlign: "center", color: "#111827" }}>{t("total")}</th></tr>
+                <tr>{[...sel, "total"].map(st => [<th key={st + "h"} style={th}>{t("hrsCol")}</th>, <th key={st + "p"} style={th}>%</th>])}</tr>
+              </thead>
+              <tbody>
+                {sick.rows.map(b => (<tr key={b.key} data-row={b.key}>
+                  <td style={{ ...td, textAlign: "left", fontWeight: 700 }}>{b.label}{b.span && <span style={{ color: "#6b7280", fontWeight: 400, fontSize: 10 }}> {b.span}</span>}</td>
+                  {sel.map(st => [<td key={st + "h"} style={td}>{h(b.per[st].sk)}</td>, <td key={st + "p"} style={{ ...td, color: sickColor(b.per[st].sickPct) }}>{p2(b.per[st].sickPct)}</td>])}
+                  <td style={{ ...td, fontWeight: 700 }}>{h(b.tot.sk)}</td><td style={{ ...td, fontWeight: 700, color: sickColor(b.tot.sickPct) }}>{p2(b.tot.sickPct)}</td></tr>))}
+                <tr data-row="total" style={{ background: "#eef2ff" }}><td style={{ ...td, textAlign: "left", fontWeight: 800 }}>{t("total")}</td>
+                  {sel.map(st => [<td key={st + "h"} style={{ ...td, fontWeight: 700 }}>{h(sick.per[st].sk)}</td>, <td key={st + "p"} style={{ ...td, fontWeight: 700, color: sickColor(sick.per[st].sickPct) }}>{p2(sick.per[st].sickPct)}</td>])}
+                  <td style={{ ...td, fontWeight: 800 }}>{h(sick.tot.sk)}</td><td style={{ ...td, fontWeight: 800, color: sickColor(sick.tot.sickPct) }}>{p2(sick.tot.sickPct)}</td></tr>
               </tbody>
             </table>
           </div>
