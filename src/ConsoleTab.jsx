@@ -2,7 +2,7 @@
 // Fuente: Supabase (esquema dsp) con la sesión del usuario → RLS decide qué ve cada rol. Nada de esto vive en el bundle estático.
 import React, { useEffect, useMemo, useState } from "react";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import { fetchStationWeeks, fetchStationDays, fetchInvoices, fetchInvoiceLines, fetchInvoiceDocument, fetchHours, fetchWorksheetStatus, fetchLastRun, weekStartIso, weekEndIso, roleAllows } from "./supabase";
+import { fetchStationWeeks, fetchStationDays, fetchInvoices, fetchInvoiceLines, fetchInvoiceDocument, fetchHours, fetchBillableBlocks, fetchWorksheetStatus, fetchLastRun, weekStartIso, weekEndIso, roleAllows } from "./supabase";
 
 const CT = {
   en: { station: "Station", finance: "Finance", hours: "Hours", week: "Weekly", day: "Daily", source: "Amazon DSP Console · logistics.amazon.it", loading: "loading…", error: "could not load", none: "no rows in the selected range",
@@ -10,19 +10,19 @@ const CT = {
     freshness: "Last import", retrieved: "retrieved", amazonUpdated: "Amazon last updated", noScorecard: "No scorecard published for this week yet — Amazon publishes the weekly scorecard a few days after the week closes.", dnrNote: "DIT8 DNR is Amazon's AMZL DNR DPMO (per million); it is not the Lighthouse DNR % used for the SSD stations and the two are not compared.",
     dailyTitle: "Delivered per day", dnrTitle: "DNR DPMO per day", date: "Date", weekCol: "Week", status: "Status", ledger: "Invoice ledger", invoiceWeek: "Inv. week", period: "Service period", invoiceDate: "Invoice date", amount: "Amount", paid: "Paid on", expected: "Expected", disputeDue: "Dispute by", total: "Total", byTab: "By status", lines: "lines", summaryLines: "Invoice lines (summary)", detailLines: "Daily detail", qty: "Qty", unit: "Unit", net: "Net", tax: "VAT", noLines: "no parsed lines (PDF not fetched or not parsable)", recon: "PDF check", pdfTotal: "PDF total", consoleAmount: "Console amount", diff: "Difference", noPdf: "PDF not fetched",
     hoursTitle: "Planned block hours (worksheets)", hoursNote: "Planned block hours = sum of planned route durations on the worksheets, by worksheet status. Not approved hours: Amazon's approval and payment exclusion are separate facts (see «Escluso?» in the weekly report); no hours are inferred from invoice values.", plannedH: "Planned h", notSuppH: "Planned h (not suppressed)", clockedH: "Clocked h", suppressed: "suppressed", wsStatus: "Worksheet status", submitted: "submitted", completedWs: "completed", disputed: "disputed", unverified: "unverified",
-    tabs: { AZ: "Pending DSP action", REV: "Under review", PR: "Ready for payment", CO: "Completed" }, noAccess: "Your role does not have access to this view." },
+    billableTitle: "Billable blocks per day (worksheets)", billableNote: "Validated against the W49 invoice: the invoiced quantity per block type equals the number of SUBMITTED, non-suppressed work orders of that service type and duration on the day, and the fuel allowance quantity equals their reimbursable km. Amounts are never derived here.", svcType: "Service type", block: "Block", billable: "Billable", km: "Reimb. km", shipPlanned: "Planned shipm.", wsCheck: "Worksheets", wsMatch: "match", wsMismatch: "differs", wsNa: "n/a", routesHdr: "Routes (metrics)", wsDone: "Work summary done / open", rulesNote: "Worksheets column — validated against the W49/W50 invoices: block quantities = non-suppressed work orders of that type and duration; fuel = their reimbursable km; AMZL Late Cancel = the day's work-summary late cancels (Σ = day total); DSP Bonus Coverage = the day's completed routes (Σ). Anything else shows n/a.", tabs: { AZ: "Pending DSP action", REV: "Under review", PR: "Ready for payment", CO: "Completed" }, noAccess: "Your role does not have access to this view." },
   it: { station: "Stazione", finance: "Finanza", hours: "Ore", week: "Settimanale", day: "Giornaliero", source: "Amazon DSP Console · logistics.amazon.it", loading: "caricamento…", error: "impossibile caricare", none: "nessuna riga nell'intervallo selezionato",
     scorecard: "Scorecard di stazione", published: "pubblicato", missing: "non pubblicato da Amazon", pending: "in attesa", overall: "Complessivo", tier: "livello", dcr: "DCR", dnr: "DNR DPMO", pod: "POD", cc: "Contact compliance", cdf: "CDF DPMO", dsc: "DSC DPMO", dvic: "DVIC", vsa: "VSA", delivered: "Consegnati", dispatched: "Spediti", routes: "Percorsi", rts: "RTS", rtsPct: "RTS %", scheduled: "pianificati", completed: "completati",
     freshness: "Ultimo import", retrieved: "scaricato", amazonUpdated: "Ultimo aggiornamento Amazon", noScorecard: "Scorecard non ancora pubblicata per questa settimana — Amazon la pubblica alcuni giorni dopo la chiusura della settimana.", dnrNote: "Il DNR di DIT8 è il DNR DPMO AMZL di Amazon (per milione); non è il DNR % Lighthouse delle stazioni SSD e i due non vengono confrontati.",
     dailyTitle: "Consegnati per giorno", dnrTitle: "DNR DPMO per giorno", date: "Data", weekCol: "Settimana", status: "Stato", ledger: "Registro fatture", invoiceWeek: "Sett. fatt.", period: "Periodo di servizio", invoiceDate: "Data fattura", amount: "Importo", paid: "Pagata il", expected: "Prevista", disputeDue: "Contestare entro", total: "Totale", byTab: "Per stato", lines: "righe", summaryLines: "Righe fattura (riepilogo)", detailLines: "Dettaglio giornaliero", qty: "Q.tà", unit: "Unitario", net: "Netto", tax: "IVA", noLines: "nessuna riga estratta (PDF non scaricato o non leggibile)", recon: "Controllo PDF", pdfTotal: "Totale PDF", consoleAmount: "Importo console", diff: "Differenza", noPdf: "PDF non scaricato",
     hoursTitle: "Ore di blocco pianificate (fogli di lavoro)", hoursNote: "Ore pianificate = somma delle durate pianificate dei percorsi nei fogli di lavoro, per stato del foglio. Non sono ore approvate: approvazione ed esclusione dal pagamento sono fatti separati (vedi «Escluso?» nel report settimanale); nessuna ora viene dedotta dagli importi fatturati.", plannedH: "Ore pian.", notSuppH: "Ore pian. (non soppresse)", clockedH: "Ore timbrate", suppressed: "soppressi", wsStatus: "Stato fogli di lavoro", submitted: "inviati", completedWs: "completati", disputed: "contestati", unverified: "non verificati",
-    tabs: { AZ: "Azione in sospeso", REV: "In fase di revisione", PR: "Pronto per il pagamento", CO: "Completato" }, noAccess: "Il tuo ruolo non ha accesso a questa vista." },
+    billableTitle: "Blocchi fatturabili per giorno (fogli di lavoro)", billableNote: "Validato con la fattura W49: la quantità fatturata per tipo di blocco è il numero di ordini di lavoro SUBMITTED non soppressi di quel tipo di servizio e durata nel giorno; la quantità del carburante è la somma dei km rimborsabili. Nessun importo viene calcolato qui.", svcType: "Tipo di servizio", block: "Blocco", billable: "Fatturabili", km: "Km rimb.", shipPlanned: "Spediz. pianif.", wsCheck: "Fogli di lavoro", wsMatch: "coincide", wsMismatch: "differisce", wsNa: "n/d", routesHdr: "Percorsi (metriche)", wsDone: "Riepilogo lavoro completati / aperti", rulesNote: "Colonna Fogli di lavoro — validata con le fatture W49/W50: quantità dei blocchi = ordini di lavoro non soppressi di quel tipo e durata; carburante = i loro km rimborsabili; AMZL Late Cancel = late cancel del riepilogo giornaliero (Σ = totale del giorno); DSP Bonus Coverage = percorsi completati del giorno (Σ). Il resto mostra n/d.", tabs: { AZ: "Azione in sospeso", REV: "In fase di revisione", PR: "Pronto per il pagamento", CO: "Completato" }, noAccess: "Il tuo ruolo non ha accesso a questa vista." },
   es: { station: "Estación", finance: "Finanzas", hours: "Horas", week: "Semanal", day: "Diario", source: "Amazon DSP Console · logistics.amazon.it", loading: "cargando…", error: "no se pudo cargar", none: "sin filas en el rango seleccionado",
     scorecard: "Scorecard de estación", published: "publicado", missing: "no publicado por Amazon", pending: "pendiente", overall: "Global", tier: "nivel", dcr: "DCR", dnr: "DNR DPMO", pod: "POD", cc: "Contact compliance", cdf: "CDF DPMO", dsc: "DSC DPMO", dvic: "DVIC", vsa: "VSA", delivered: "Entregados", dispatched: "Despachados", routes: "Rutas", rts: "RTS", rtsPct: "RTS %", scheduled: "planificadas", completed: "completadas",
     freshness: "Última importación", retrieved: "descargado", amazonUpdated: "Última actualización Amazon", noScorecard: "Scorecard aún no publicado para esta semana — Amazon lo publica unos días después del cierre de la semana.", dnrNote: "El DNR de DIT8 es el DNR DPMO AMZL de Amazon (por millón); no es el DNR % de Lighthouse de las estaciones SSD y no se comparan.",
     dailyTitle: "Entregados por día", dnrTitle: "DNR DPMO por día", date: "Fecha", weekCol: "Semana", status: "Estado", ledger: "Libro de facturas", invoiceWeek: "Sem. fact.", period: "Periodo de servicio", invoiceDate: "Fecha factura", amount: "Importe", paid: "Pagada el", expected: "Prevista", disputeDue: "Disputar antes de", total: "Total", byTab: "Por estado", lines: "líneas", summaryLines: "Líneas de factura (resumen)", detailLines: "Detalle diario", qty: "Cant.", unit: "Unitario", net: "Neto", tax: "IVA", noLines: "sin líneas extraídas (PDF no descargado o no legible)", recon: "Comprobación PDF", pdfTotal: "Total PDF", consoleAmount: "Importe consola", diff: "Diferencia", noPdf: "PDF no descargado",
     hoursTitle: "Horas de bloque planificadas (hojas de trabajo)", hoursNote: "Horas planificadas = suma de las duraciones planificadas de las rutas en las hojas de trabajo, por estado de la hoja. No son horas aprobadas: la aprobación y la exclusión del pago son hechos separados (ver «Escluso?» en el informe semanal); no se deducen horas de los importes facturados.", plannedH: "H plan.", notSuppH: "H plan. (no suprimidas)", clockedH: "H fichadas", suppressed: "suprimidas", wsStatus: "Estado de hojas de trabajo", submitted: "enviadas", completedWs: "completadas", disputed: "disputadas", unverified: "sin verificar",
-    tabs: { AZ: "Acción pendiente", REV: "En revisión", PR: "Lista para pago", CO: "Completada" }, noAccess: "Tu rol no tiene acceso a esta vista." },
+    billableTitle: "Bloques facturables por día (hojas de trabajo)", billableNote: "Validado con la factura W49: la cantidad facturada por tipo de bloque es el nº de órdenes de trabajo SUBMITTED no suprimidas de ese tipo de servicio y duración en el día; la cantidad de combustible es la suma de km reembolsables. Aquí no se calcula ningún importe.", svcType: "Tipo de servicio", block: "Bloque", billable: "Facturables", km: "Km reemb.", shipPlanned: "Envíos planif.", wsCheck: "Hojas de trabajo", wsMatch: "coincide", wsMismatch: "difiere", wsNa: "n/d", routesHdr: "Rutas (métricas)", wsDone: "Resumen de trabajo hechas / abiertas", rulesNote: "Columna Hojas de trabajo — validada con las facturas W49/W50: cantidad de bloques = órdenes de trabajo no suprimidas de ese tipo y duración; combustible = sus km reembolsables; AMZL Late Cancel = cancelaciones tardías del resumen diario (Σ = total del día); DSP Bonus Coverage = rutas completadas del día (Σ). El resto muestra n/d.", tabs: { AZ: "Acción pendiente", REV: "En revisión", PR: "Lista para pago", CO: "Completada" }, noAccess: "Tu rol no tiene acceso a esta vista." },
 };
 const TAB_CODE = { "AZIONE IN SOSPESO": "AZ", "IN FASE DI REVISIONE": "REV", "PRONTO PER IL PAGAMENTO": "PR", "COMPLETATO": "CO" };
 const TIER = { FANTASTIC: ["#166534", "#dcfce7"], GREAT: ["#15803d", "#dcfce7"], FAIR: ["#b45309", "#fef3c7"], POOR: ["#b91c1c", "#fee2e2"] };
@@ -163,11 +163,11 @@ function StationView({ station, rangeFrom, rangeTo, lang, c, isMobile }) {
               </div>
               <div style={{ ...card, overflowX: "auto" }}>
                 <table data-kpi="console-days" style={{ borderCollapse: "collapse", width: "100%" }}>
-                  <thead><tr><th style={{ ...th, ...left }}>{c.date}</th><th style={{ ...th, ...left }}>{c.weekCol}</th><th style={th}>{c.dispatched}</th><th style={th}>{c.delivered}</th><th style={th}>DNR</th><th style={th}>{c.dnr}</th><th style={th}>{c.rts}</th><th style={th}>{c.rtsPct}</th><th style={th}>RTS DPMO</th><th style={th}>{c.routes} ({c.completed}/{c.scheduled})</th><th style={th}>{c.amazonUpdated}</th></tr></thead>
+                  <thead><tr><th style={{ ...th, ...left }}>{c.date}</th><th style={{ ...th, ...left }}>{c.weekCol}</th><th style={th}>{c.dispatched}</th><th style={th}>{c.delivered}</th><th style={th}>DNR</th><th style={th}>{c.dnr}</th><th style={th}>{c.rts}</th><th style={th}>{c.rtsPct}</th><th style={th}>RTS DPMO</th><th style={th}>{c.routesHdr}</th><th style={th}>{c.wsDone}</th><th style={th}>{c.amazonUpdated}</th></tr></thead>
                   <tbody>{dayRows.map(d => (
                     <tr key={d.service_date} data-day={d.service_date}><td style={{ ...td, ...left }}>{dmy(d.service_date)}</td><td style={{ ...td, ...left }}>{d.year_week}</td>
                       <td style={td}>{num(d.dispatched, lang)}</td><td style={td}>{num(d.delivered, lang)}</td><td style={td}>{num(d.dnr, lang)}</td><td style={td}>{num(d.dnr_dpmo, lang)}</td><td style={td}>{num(d.rts_all, lang)}</td><td style={td}>{pct(d.rts_all_pct, lang)}</td><td style={td}>{num(d.rts_dpmo, lang)}</td>
-                      <td style={td}>{num(d.completed_routes, lang)}{d.routes_scheduled != null ? ` (${num(d.routes_completed, lang)}/${num(d.routes_scheduled, lang)})` : ""}</td><td style={td}>{when(d.metrics_updated, lang)}</td></tr>))}</tbody>
+                      <td style={td}>{num(d.completed_routes, lang)}</td><td style={td}>{d.routes_completed == null && d.routes_scheduled == null ? "—" : `${num(d.routes_completed, lang)} / ${num(d.routes_scheduled, lang)}`}</td><td style={td}>{when(d.metrics_updated, lang)}</td></tr>))}</tbody>
                 </table>
               </div>
             </>
@@ -179,9 +179,43 @@ function StationView({ station, rangeFrom, rangeTo, lang, c, isMobile }) {
 }
 
 // ── Finanzas: libro de facturas (sólo finance/admin por RLS) ──
+// Descripción de línea → tipo de servicio + duración del bloque («Sameday Parcel - Block of 3 Hours 30 Minutes» → Sameday Parcel, 210); el detalle trunca la descripción, se resuelve por precio unitario
+function blockOf(desc) {
+  if (!desc) return null;
+  const m = /^(.*?)\s+-\s+Block(?:\s+of\s+(\d+)\s*Hours?(?:\s+(\d+)\s*Min)?)?/i.exec(desc);
+  if (!m) return null;
+  const mins = m[2] ? Number(m[2]) * 60 + (m[3] ? Number(m[3]) : 0) : null;
+  return { type: m[1].trim(), minutes: mins };
+}
 function FinanceView({ station, lang, c }) {
   const inv = useLoad(() => fetchInvoices(station), [station]);
   const [open, setOpen] = useState(null);
+  const openInv = (inv.data || []).find(r => r.batch_id === open);
+  const pStart = openInv ? (openInv.service_period_start_v2 || openInv.service_period_start) : null, pEnd = openInv ? (openInv.service_period_end || openInv.service_period_end_v2) : null;
+  const bb = useLoad(() => pStart ? fetchBillableBlocks(station, pStart, pEnd) : [], [open]);
+  const days = useLoad(() => pStart ? fetchStationDays(station, pStart, pEnd) : [], [open]);
+  // Cantidad según las fuentes operativas para una línea de detalle (reglas validadas con las facturas W49/W50 de DIT8):
+  //   bloques  → nº de órdenes de trabajo no suprimidas del tipo de servicio + duración (el detalle trunca la descripción: se resuelve por precio unitario)
+  //   FuelAllowance → Σ km reembolsables de esas órdenes
+  //   AMZL Late Cancel → work summary amzl_late_cancel del día (total del día, puede venir en varias líneas de precio)
+  //   DSP Bonus Coverage → rutas completadas del día (total del día, repartido por tipo de bloque)
+  const wsQty = (line, allLines) => {
+    const rows = (bb.data || []).filter(r => r.service_date === line.service_date);
+    const day = (days.data || []).find(d => d.service_date === line.service_date);
+    const desc = line.description || "";
+    const sameKind = re => allLines.filter(l => l.section === "detail" && l.service_date === line.service_date && re.test(l.description || "")).reduce((s, l) => s + Number(l.quantity || 0), 0);
+    if (/late cancel/i.test(desc)) return day && day.amzl_late_cancel != null ? { q: day.amzl_late_cancel, ok: Number(day.amzl_late_cancel) === sameKind(/late cancel/i), dayTotal: true } : null;
+    if (/bonus coverage/i.test(desc)) return day && day.routes_completed != null ? { q: day.routes_completed, ok: Number(day.routes_completed) === sameKind(/bonus coverage/i), dayTotal: true } : null;
+    if (!rows.length) return null;
+    if (/fuel/i.test(desc)) { const q = rows.reduce((s, r) => s + Number(r.reimbursable_km_billable || 0), 0); return { q, ok: Number(line.quantity) === q }; }
+    let b = blockOf(desc);
+    if (!b || b.minutes == null) { const full = allLines.find(l => l.section === "summary" && Number(l.unit_price) === Number(line.unit_price) && blockOf(l.description)?.minutes != null); b = full ? blockOf(full.description) : b; }
+    if (!b || b.minutes == null) return null;
+    const hit = rows.filter(r => r.service_type_name === b.type && Number(r.planned_minutes) === b.minutes);
+    if (!hit.length) return null;
+    const q = hit.reduce((s, r) => s + Number(r.routes_billable || 0), 0);
+    return { q, ok: Number(line.quantity) === q };
+  };
   const lines = useLoad(() => open ? fetchInvoiceLines(open) : [], [open]);
   const doc = useLoad(() => open ? fetchInvoiceDocument(open) : null, [open]);
   const recon = useMemo(() => { try { return doc.data && doc.data.parse_note ? JSON.parse(doc.data.parse_note).reconciliation : null; } catch { return null; } }, [doc.data]);
@@ -218,12 +252,16 @@ function FinanceView({ station, lang, c }) {
                         {doc.state === "ready" && (recon ? (
                           <div data-kpi="invoice-recon" style={{ ...note, marginBottom: 8 }}><b>{c.recon}:</b> {c.pdfTotal} {eur(recon.pdf_importo_totale, lang)} · {c.consoleAmount} {eur(recon.console_amount, lang)} · {c.diff} <b style={{ color: recon.diff_console_vs_pdf_total ? "#b45309" : "#15803d" }}>{eur(recon.diff_console_vs_pdf_total, lang)}</b> · Σ {c.summaryLines.toLowerCase()} {eur(recon.sum_summary_totals, lang)}</div>
                         ) : (doc.data ? null : <div style={{ ...note, marginBottom: 8 }}>{c.noPdf}</div>))}
+                        {lines.state === "ready" && lines.data.some(l => l.section === "detail") && <div style={{ ...note, marginBottom: 8 }}>{c.rulesNote}</div>}
                         {lines.state === "ready" && (!lines.data.length ? <div style={note}>{c.noLines}</div> : ["summary", "detail"].map(sec => {
                           const ls = lines.data.filter(l => l.section === sec); if (!ls.length) return null;
                           return (<div key={sec} style={{ marginBottom: 8 }}><div style={{ ...note, fontWeight: 700, marginBottom: 4 }}>{sec === "summary" ? c.summaryLines : c.detailLines}</div>
-                            <table style={{ borderCollapse: "collapse" }}><thead><tr>{sec === "detail" && <th style={{ ...th, ...left }}>{c.date}</th>}<th style={{ ...th, ...left }}>{c.lines}</th><th style={th}>{c.qty}</th><th style={th}>{c.unit}</th><th style={th}>{c.net}</th><th style={th}>{c.tax}</th><th style={th}>{c.total}</th></tr></thead>
-                              <tbody>{ls.map(l => <tr key={l.line_no}>{sec === "detail" && <td style={{ ...td, ...left }}>{dmy(l.service_date)}</td>}<td style={{ ...td, ...left }}>{l.description}</td><td style={td}>{num(l.quantity, lang)}</td><td style={td}>{eur(l.unit_price, lang)}</td><td style={td}>{eur(l.net_amount, lang)}</td><td style={td}>{eur(l.tax_amount, lang)}{l.tax_rate == null ? "" : ` (${num(l.tax_rate, lang)}%)`}</td><td style={td}>{eur(l.total_amount, lang)}</td></tr>)}
-                                <tr><td colSpan={sec === "detail" ? 4 : 3} style={{ ...td, ...left, fontWeight: 700 }}>{c.total}</td><td style={{ ...td, fontWeight: 700 }}>{eur(ls.reduce((s, l) => s + Number(l.net_amount || 0), 0), lang)}</td><td style={{ ...td, fontWeight: 700 }}>{eur(ls.reduce((s, l) => s + Number(l.tax_amount || 0), 0), lang)}</td><td style={{ ...td, fontWeight: 700 }}>{eur(ls.reduce((s, l) => s + Number(l.total_amount || 0), 0), lang)}</td></tr></tbody></table></div>);
+                            <table style={{ borderCollapse: "collapse" }}><thead><tr>{sec === "detail" && <th style={{ ...th, ...left }}>{c.date}</th>}<th style={{ ...th, ...left }}>{c.lines}</th><th style={th}>{c.qty}</th>{sec === "detail" && <th style={th}>{c.wsCheck}</th>}<th style={th}>{c.unit}</th><th style={th}>{c.net}</th><th style={th}>{c.tax}</th><th style={th}>{c.total}</th></tr></thead>
+                              <tbody>{ls.map(l => { const w = sec === "detail" ? wsQty(l, lines.data) : null; const q = w ? w.q : null; const ok = !!(w && w.ok); return (
+                                <tr key={l.line_no} data-line={`${sec}-${l.line_no}`}>{sec === "detail" && <td style={{ ...td, ...left }}>{dmy(l.service_date)}</td>}<td style={{ ...td, ...left }}>{l.description}</td><td style={td}>{num(l.quantity, lang)}</td>
+                                  {sec === "detail" && <td style={{ ...td, color: q == null ? "#9ca3af" : ok ? "#15803d" : "#b45309" }} data-ws={q == null ? "na" : ok ? "match" : "mismatch"}>{q == null ? c.wsNa : `${num(q, lang)}${w.dayTotal ? " Σ" : ""} · ${ok ? c.wsMatch : c.wsMismatch}`}</td>}
+                                  <td style={td}>{eur(l.unit_price, lang)}</td><td style={td}>{eur(l.net_amount, lang)}</td><td style={td}>{eur(l.tax_amount, lang)}{l.tax_rate == null ? "" : ` (${num(l.tax_rate, lang)}%)`}</td><td style={td}>{eur(l.total_amount, lang)}</td></tr>); })}
+                                <tr><td colSpan={sec === "detail" ? 5 : 3} style={{ ...td, ...left, fontWeight: 700 }}>{c.total}</td><td style={{ ...td, fontWeight: 700 }}>{eur(ls.reduce((s, l) => s + Number(l.net_amount || 0), 0), lang)}</td><td style={{ ...td, fontWeight: 700 }}>{eur(ls.reduce((s, l) => s + Number(l.tax_amount || 0), 0), lang)}</td><td style={{ ...td, fontWeight: 700 }}>{eur(ls.reduce((s, l) => s + Number(l.total_amount || 0), 0), lang)}</td></tr></tbody></table></div>);
                         }))}
                       </td></tr>
                     )}
@@ -242,6 +280,9 @@ function HoursView({ station, rangeFrom, rangeTo, lang, c }) {
   const fromIso = weekStartIso(rangeFrom), toIso = weekEndIso(rangeTo);
   const hrs = useLoad(() => fetchHours(station, fromIso, toIso), [station, fromIso, toIso]);
   const ws = useLoad(() => fetchWorksheetStatus(station, fromIso, toIso), [station, fromIso, toIso]);
+  const bb = useLoad(() => fetchBillableBlocks(station, fromIso, toIso), [station, fromIso, toIso]);
+  const bbRows = bb.data || [];
+  const bbWeek = useMemo(() => { const m = {}; bbRows.forEach(r => { const k = `${r.year_week}|${r.service_type_name}|${r.planned_minutes}`; m[k] = m[k] || { year_week: r.year_week, service_type_name: r.service_type_name, planned_minutes: r.planned_minutes, routes_billable: 0, routes_suppressed: 0, km: 0 }; m[k].routes_billable += Number(r.routes_billable || 0); m[k].routes_suppressed += Number(r.routes_suppressed || 0); m[k].km += Number(r.reimbursable_km_billable || 0); }); return Object.values(m); }, [bbRows]);
   const rows = hrs.data || [];
   const tot = rows.reduce((a, r) => ({ routes: a.routes + Number(r.routes || 0), sup: a.sup + Number(r.suppressed_routes || 0), p: a.p + Number(r.planned_block_hours || 0), pn: a.pn + Number(r.planned_block_hours_not_suppressed || 0), ck: a.ck + Number(r.clocked_hours || 0) }), { routes: 0, sup: 0, p: 0, pn: 0, ck: 0 });
   const wsByDay = useMemo(() => { const m = {}; (ws.data || []).forEach(r => { const k = r.service_date; m[k] = m[k] || { submitted: 0, completed: 0, disputed: 0, unverified: 0 }; ["submitted", "completed", "disputed", "unverified"].forEach(f => { m[k][f] += Number(r[f] || 0); }); }); return m; }, [ws.data]);
@@ -268,6 +309,23 @@ function HoursView({ station, rangeFrom, rangeTo, lang, c }) {
               </table>
             )}
             <div style={{ ...note, marginTop: 10 }}>{c.hoursNote}</div>
+          </div>
+          <div style={{ ...card, overflowX: "auto", marginTop: 12 }}>
+            <h3 style={h3}>{c.billableTitle}</h3>
+            <Status st={bb} c={c} />
+            {bb.state === "ready" && (!bbRows.length ? <div style={note}>{c.none}</div> : (
+              <>
+                <table data-kpi="console-billable-week" style={{ borderCollapse: "collapse", marginBottom: 12 }}>
+                  <thead><tr><th style={{ ...th, ...left }}>{c.weekCol}</th><th style={{ ...th, ...left }}>{c.svcType}</th><th style={th}>{c.block}</th><th style={th}>{c.billable}</th><th style={th}>{c.suppressed}</th><th style={th}>{c.km}</th></tr></thead>
+                  <tbody>{bbWeek.map((r, i) => <tr key={i} data-week={r.year_week}><td style={{ ...td, ...left }}><b>{r.year_week}</b></td><td style={{ ...td, ...left }}>{r.service_type_name}</td><td style={td}>{r.planned_minutes == null ? "—" : `${Math.floor(r.planned_minutes / 60)}h${r.planned_minutes % 60 ? (r.planned_minutes % 60) + "m" : ""}`}</td><td style={{ ...td, fontWeight: 700 }}>{num(r.routes_billable, lang)}</td><td style={td}>{num(r.routes_suppressed, lang)}</td><td style={td}>{num(r.km, lang)}</td></tr>)}</tbody>
+                </table>
+                <table data-kpi="console-billable-day" style={{ borderCollapse: "collapse", width: "100%" }}>
+                  <thead><tr><th style={{ ...th, ...left }}>{c.date}</th><th style={{ ...th, ...left }}>{c.svcType}</th><th style={th}>{c.block}</th><th style={{ ...th, ...left }}>{c.status}</th><th style={th}>{c.routes}</th><th style={th}>{c.suppressed}</th><th style={th}>{c.billable}</th><th style={th}>{c.km}</th><th style={th}>{c.shipPlanned}</th></tr></thead>
+                  <tbody>{bbRows.map((r, i) => <tr key={i} data-day={r.service_date}><td style={{ ...td, ...left }}>{dmy(r.service_date)}</td><td style={{ ...td, ...left }}>{r.service_type_name}</td><td style={td}>{r.planned_minutes == null ? "—" : `${Math.floor(r.planned_minutes / 60)}h${r.planned_minutes % 60 ? (r.planned_minutes % 60) + "m" : ""}`}</td><td style={{ ...td, ...left }}>{r.status}</td><td style={td}>{num(r.routes_total, lang)}</td><td style={td}>{num(r.routes_suppressed, lang)}</td><td style={{ ...td, fontWeight: 700 }}>{num(r.routes_billable, lang)}</td><td style={td}>{num(r.reimbursable_km_billable, lang)}</td><td style={td}>{num(r.shipments_planned_billable, lang)}</td></tr>)}</tbody>
+                </table>
+                <div style={{ ...note, marginTop: 10 }}>{c.billableNote}</div>
+              </>
+            ))}
           </div>
         </>
       )}

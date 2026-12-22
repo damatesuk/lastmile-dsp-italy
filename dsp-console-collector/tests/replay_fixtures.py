@@ -57,7 +57,20 @@ def build_run(run_root: Path):
     cli._write_rows(run_dir, "station_metrics_daily", daily)
     # semana W52 a partir de los días (la supplemental semanal no está en fixtures): no se inventa → se omite station_metrics_weekly
     routes, execs = harmony.worksheet_rows("DIT8", load("worksheets_2026-12-21.json"), retrieved_at=now)
-    cli._write_rows(run_dir, "worksheet_routes", routes)
+    # rutas sintéticas del 03/12/2026 con las cantidades de la factura W49 (21×Sameday 4h, 9×Sameday 3h30, 9×Multi-Use 3h, 2.008 km) para probar la conciliación
+    synth = []
+    spec = [("Sameday Parcel", "PT4H", 240, 21), ("Sameday Parcel", "PT3H30M", 210, 9), ("Multi-Use", "PT3H", 180, 9)]
+    n = 0
+    for st_name, dur, mins, cnt in spec:
+        for i in range(cnt):
+            n += 1
+            km = 70 if n == 1 else 51
+            synth.append({"work_order_id": f"2026-12-03-synthetic-{n}", "station": "DIT8", "service_date": "2026-12-03", "year_week": "2026-W49", "worksheet_id": "ws-synth", "version": 1,
+                          "route_code": f"S{n}", "service_type_id": "st", "service_type_name": st_name, "shipments_planned": 50, "planned_duration": dur, "planned_minutes": mins,
+                          "distance_planned_km": km, "reimbursable_km": km, "status": "SUBMITTED", "suppressed": False, "payload": {"synthetic": True}, "content_hash": f"synth-{n}", "retrieved_at": now})
+    synth.append({"work_order_id": "2026-12-03-synthetic-sup", "station": "DIT8", "service_date": "2026-12-03", "year_week": "2026-W49", "worksheet_id": "ws-synth", "version": 1, "route_code": "SX", "service_type_id": "st",
+                  "service_type_name": "Multi-Use", "shipments_planned": 10, "planned_duration": "PT3H", "planned_minutes": 180, "distance_planned_km": 40, "reimbursable_km": 40, "status": "SUBMITTED", "suppressed": True, "payload": {"synthetic": True}, "content_hash": "synth-sup", "retrieved_at": now})
+    cli._write_rows(run_dir, "worksheet_routes", routes + synth)
     cli._write_rows(run_dir, "worksheet_route_executions", execs)
     members = parsing.read_weekly_zip(zip_body)
     cli._write_rows(run_dir, "harmony_weekly_files", harmony.weekly_file_rows("DIT8", members, retrieved_at=now))

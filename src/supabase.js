@@ -75,6 +75,9 @@ export const fetchInvoiceDocument = batchId =>
 export const fetchHours = (station, fromIso, toIso) =>
   take(dsp().from("v_planned_block_hours_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
 
+export const fetchBillableBlocks = (station, fromIso, toIso) =>
+  take(dsp().from("v_billable_blocks_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date").order("service_type_name").order("planned_minutes"));
+
 export const fetchWorksheetStatus = (station, fromIso, toIso) =>
   take(dsp().from("worksheet_status_daily").select("service_date,provider_id,unverified,completed,submitted,disputed,dispute_resolved").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
 
