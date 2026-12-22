@@ -71,7 +71,7 @@ async def main():
         check("amzl: station select lists Rome (DIT8) - AMZL from dsp.stations", "Rome (DIT8) - AMZL" in (await pg.inner_text("[data-kpi=console-station]")), await pg.inner_text("[data-kpi=console-station]"))
         check("amzl: lighthouse coverage line hidden", await pg.locator("[data-kpi=coverage]").count() == 0)
         subs = await pg.locator("[data-sub]").all_inner_texts()
-        check("viewer: Overview + Quality + Station sub-tabs only", subs == ["Overview (Amazon)", "Quality (Amazon)", "Station"], str(subs))
+        check("viewer: Overview + Quality + Delivery + Station sub-tabs only", subs == ["Overview (Amazon)", "Quality (Amazon)", "Delivery (Amazon)", "Station"], str(subs))
         # rango completo del año → W50 publicada, W51 missing
         await pg.evaluate("window.__dsp && window.__dsp.set({from:'2026-W49', to:'2026-W52'})"); await pg.wait_for_timeout(2500)
         # Overview (réplica Amazon): W50 por defecto (última publicada)
@@ -95,6 +95,20 @@ async def main():
         await pg.click("[data-dd=cc]"); await pg.wait_for_timeout(1200)
         check("quality CC: charts rendered (4 svg)", await pg.locator("[data-view=console] svg.recharts-surface").count() >= 4)
         await pg.screenshot(path="/home/claude/dit8/shots/console_quality_viewer.png", full_page=True); OUT["shots"].append("console_quality_viewer.png")
+        # Delivery overview (réplica): semanal (columnas = semanas) y diaria (7 días de la semana)
+        await pg.click("[data-sub=delivery]"); await pg.wait_for_timeout(2500)
+        if await pg.locator("[data-kpi=delivery-week]").count():
+            hdr = await pg.locator("[data-kpi=delivery-week] thead th").all_inner_texts()
+            check("delivery weekly: metric × week table", hdr[0] == "Metric" and len(hdr) >= 2, str(hdr))
+        else:
+            check("delivery weekly: 'no rows' message without weekly rows (fixture)", "no rows" in (await pg.inner_text("[data-view=console]")), (await pg.inner_text("[data-view=console]"))[:200])
+        await pg.click("[data-dgrain=day]"); await pg.wait_for_timeout(2500)
+        if await pg.locator("[data-kpi=delivery-day]").count():
+            drows = {r.split("\t")[0]: r for r in await pg.locator("[data-kpi=delivery-day] tbody tr").all_inner_texts()}
+            check("delivery daily: dispatched/delivered rows present", "Dispatched packages" in drows and "Delivered packages" in drows, str(list(drows)[:5]))
+        else:
+            check("delivery daily: 'no rows' message when the week has no daily rows", "no rows" in (await pg.inner_text("[data-view=console]")), (await pg.inner_text("[data-view=console]"))[:200])
+        await pg.screenshot(path="/home/claude/dit8/shots/console_delivery_viewer.png", full_page=True); OUT["shots"].append("console_delivery_viewer.png")
         await pg.click("[data-sub=station]"); await pg.wait_for_timeout(2000)
         weeks = await pg.locator("[data-kpi=console-weeks] tbody tr").all_inner_texts()
         check("weeks table: W50 published POOR 89.75% / 97.75%", any("2026-W50" in w and "published" in w and "POOR" in w and "89.75%" in w and "97.75%" in w for w in weeks), str(weeks)[:300])
@@ -112,7 +126,7 @@ async def main():
         # 4) ops: Station + Hours (sin Finanzas)
         await pg.evaluate("localStorage.clear()"); await session_for(pg, "ops"); await pg.reload(); await pg.wait_for_timeout(2500)
         await pg.select_option("[data-kpi=program]", "amzl"); await pg.wait_for_timeout(2000)
-        subs = await pg.locator("[data-sub]").all_inner_texts(); check("ops: Overview + Quality + Station + Hours", subs == ["Overview (Amazon)", "Quality (Amazon)", "Station", "Hours"], str(subs))
+        subs = await pg.locator("[data-sub]").all_inner_texts(); check("ops: Overview + Quality + Station + Hours", subs == ["Overview (Amazon)", "Quality (Amazon)", "Delivery (Amazon)", "Station", "Hours"], str(subs))
         await pg.evaluate("window.__dsp && window.__dsp.set({from:'2026-W49', to:'2026-W52'})"); await pg.wait_for_timeout(2500)
         drv = await pg.locator("[data-kpi=ov-drivers] tbody tr").all_inner_texts()
         check("ops: driver table W50 (2 rows, Driver One 134 / 97.81%)", len(drv) == 2 and any("Driver One" in r and "134" in r and "97.81%" in r for r in drv), str(drv))
@@ -132,7 +146,7 @@ async def main():
         # 5) finance: Station + Finance + Hours; libro de facturas
         await pg.evaluate("localStorage.clear()"); await session_for(pg, "finance"); await pg.reload(); await pg.wait_for_timeout(2500)
         await pg.select_option("[data-kpi=program]", "amzl"); await pg.wait_for_timeout(2000)
-        subs = await pg.locator("[data-sub]").all_inner_texts(); check("finance: Overview + Quality + Station + Finance + Hours", subs == ["Overview (Amazon)", "Quality (Amazon)", "Station", "Finance", "Hours"], str(subs))
+        subs = await pg.locator("[data-sub]").all_inner_texts(); check("finance: Overview + Quality + Station + Finance + Hours", subs == ["Overview (Amazon)", "Quality (Amazon)", "Delivery (Amazon)", "Station", "Finance", "Hours"], str(subs))
         await pg.click("[data-sub=finance]"); await pg.wait_for_timeout(2500)
         inv = await pg.locator("[data-kpi=console-invoices] tbody tr").all_inner_texts()
         check("ledger: W49 €26,600.98 paid 17/12/2026 Completed", any("W49" in r and "€26,600.98" in r and "17/12/2026" in r and "Completed" in r for r in inv), str(inv)[:400])

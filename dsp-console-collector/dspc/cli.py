@@ -164,7 +164,8 @@ def collect(settings, station, k_from, k_to, sources, run_id, store, run_dir, wi
             counts["station_metrics_daily"] = _write_rows(run_dir, "station_metrics_daily", performance.supplemental_rows(station, rows, "day", retrieved_at=now))
         if "quality" in sources:
             # página Qualità: calidad diaria de estación, motivos RTS, deep-dive por conductor (RLS ops) → dsp.perf_rows
-            prog = (st.get("program") or "AMZL").split(",")[0]
+            # el parámetro `program` de la consola es el programa de reporting (AMZL / AMXL / …), no el programType del área de servicio (FLEXPRESS)
+            prog = settings.console_program or ("AMZL" if "AMZL" in (st.get("operating_entity") or "").upper() or (st.get("program") or "") == "FLEXPRESS" else (st.get("program") or "AMZL").split(",")[0])
             qs = performance.fetch_quality_sets(s, store, station, settings.dsp_code, k_from, k_to, d_from, d_to, program=prog)
             n = 0
             for ds, info in qs.items():

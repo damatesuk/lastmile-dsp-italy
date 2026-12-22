@@ -74,6 +74,12 @@ export const fetchRtsDays = (station, fromIso, toIso) =>
 export const fetchPerfRows = (station, dataset, periodKey) =>
   take(dsp().from("perf_rows").select("row_key,period_key,payload,source_last_updated").eq("station", station).eq("dataset", dataset).eq("period_key", periodKey));
 
+export const fetchMetricsWeekly = (station, fromKey, toKey) =>
+  take(dsp().from("station_metrics_weekly").select("*").eq("station", station).order("year_week"))
+    .then(rows => rows.filter(r => weekStartIso(r.year_week) >= weekStartIso(fromKey) && weekStartIso(r.year_week) <= weekStartIso(toKey)));
+export const fetchMetricsDaily = (station, fromIso, toIso) =>
+  take(dsp().from("station_metrics_daily").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
+
 export const fetchScorecardHistory = (station, fromKey, toKey) =>
   take(dsp().from("station_week_scorecard_history").select("year_week,overall_score,overall_tier,dcr,cc,content_hash,superseded_at").eq("station", station).order("superseded_at", { ascending: false }).limit(50));
 
