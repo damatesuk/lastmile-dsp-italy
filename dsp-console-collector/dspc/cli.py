@@ -97,6 +97,8 @@ def cmd_discover(settings, args):
 
 
 def _manifest_rows(manifest):
+    """Una fila por métrica (metric_key único): la misma columna aparece en varias páginas de la consola → se fusionan (breakdowns = páginas)."""
+    byk = {}
     rows = []
     for pid, pc in manifest.items():
         if "error" in pc:
@@ -109,7 +111,18 @@ def _manifest_rows(manifest):
         for sc in pc.get("scores") or []:
             rows.append({"metric_key": f"performance.{sc['table']}.{sc['id']}", "source_key": f"performance.{sc['table']}", "field": sc.get("value") or "", "portal_label": sc.get("title"),
                          "grain": "weekly", "period_basis": "data_date", "extraction": "api_json", "review_status": "auto"})
-    return rows
+        for r in rows:
+            r.setdefault("breakdowns", [])
+            if pid not in r["breakdowns"]:
+                r["breakdowns"].append(pid)
+            prev = byk.get(r["metric_key"])
+            if prev:
+                prev["breakdowns"] = sorted(set(prev["breakdowns"]) | set(r["breakdowns"]))
+                prev["portal_label"] = prev["portal_label"] or r["portal_label"]
+            else:
+                byk[r["metric_key"]] = r
+        rows = []
+    return list(byk.values())
 
 
 def collect(settings, station, k_from, k_to, sources, run_id, store, run_dir, with_pdf=True):
@@ -170,6 +183,7 @@ def collect(settings, station, k_from, k_to, sources, run_id, store, run_dir, wi
                 routes, execs = harmony.worksheet_rows(station, items, retrieved_at=now)
                 counts["worksheet_routes"] = counts.get("worksheet_routes", 0) + _write_rows(run_dir, "worksheet_routes", routes)
                 counts["worksheet_route_executions"] = counts.get("worksheet_route_executions", 0) + _write_rows(run_dir, "worksheet_route_executions", execs)
+                counts["worksheet_items"] = counts.get("worksheet_items", 0) + _write_rows(run_dir, "worksheet_items", harmony.worksheet_item_rows(station, items, retrieved_at=now))
                 d += dt.timedelta(days=1)
         if "invoices" in sources:
             table = invoices.fetch_table(s, store, st["region_id"], st.get("region_name"))
@@ -202,9 +216,10 @@ ARTIFACT_OF = {
     "station_metrics_weekly": ("performance.dsp_weekly_supplemental_quality", "year_week"),
     "station_metrics_daily": ("performance.dsp_daily_supplemental_quality", "service_date"),
     "da_week_metrics": ("performance.da_dsp_station_weekly_performance", "year_week"),
-    "work_summaries_daily": ("home.work_summaries", "service_date"),
+    "work_summaries_daily": ("home.work_summaries", "service_date"),   # artefacto por día
     "worksheet_status_daily": ("harmony.work_summaries", "year_week"),
     "worksheet_routes": ("harmony.worksheets", "service_date"),
+    "worksheet_items": ("harmony.worksheets", "service_date"),
     "harmony_weekly_files": ("harmony.weekly_zip", "year_week"),
     "invoices": ("invoices.getBatchDetails", "batch_id"),
     "invoice_documents": ("invoices.getInvoiceDocument", "draft_invoice_number"),
@@ -267,7 +282,7 @@ def load_run(settings, run_dir, command="load", args=None):
             y0, w0 = parse_week_key(meta["from"]); y1, w1 = parse_week_key(meta["to"])
             sb.rpc("fill_weeks", {"from_date": iso(week_range(y0, w0)[0]), "to_date": iso(week_range(y1, w1)[1] + dt.timedelta(days=7))})
         order = ["station_metrics_weekly", "station_metrics_daily", "station_week_scorecard", "da_week_metrics", "work_summaries_daily", "operational_snapshots",
-                 "worksheet_status_daily", "worksheet_routes", "worksheet_route_executions", "harmony_weekly_files", "invoices", "invoice_status_observations", "invoice_documents", "invoice_lines"]
+                 "worksheet_status_daily", "worksheet_routes", "worksheet_route_executions", "worksheet_items", "harmony_weekly_files", "invoices", "invoice_status_observations", "invoice_documents", "invoice_lines"]
         for table in order:
             p = run_dir / "rows" / f"{table}.jsonl"
             if not p.exists():

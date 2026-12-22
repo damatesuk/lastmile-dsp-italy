@@ -19,6 +19,7 @@ KEYS = {
     "work_summaries_daily": "station,service_date", "operational_snapshots": "station,source_key,observed_at",
     "worksheet_status_daily": "station,service_date,provider_id", "worksheet_routes": "work_order_id",
     "worksheet_route_executions": "work_order_id,executing_provider_id", "harmony_weekly_files": "station,week_sunday,member,line_no",
+    "worksheet_items": "station,service_date,worksheet_id,item_type,service_type_id",
     "invoices": "batch_id", "invoice_status_observations": "batch_id,observed_at", "invoice_documents": "batch_id,draft_invoice_number",
     "invoice_lines": "batch_id,draft_invoice_number,section,line_no",
 }
@@ -59,6 +60,13 @@ class Supabase:
         if not rows:
             return 0
         oc = on_conflict or KEYS.get(table)
+        if oc:
+            # PostgREST/Postgres rechazan dos filas con la misma clave en un mismo lote («cannot affect row a second time»): se conserva la última
+            kcols = [c.strip() for c in oc.split(",")]
+            dedup = {}
+            for r in rows:
+                dedup[tuple(str(r.get(c)) for c in kcols)] = r
+            rows = list(dedup.values())
         n = 0
         for i in range(0, len(rows), BATCH):
             chunk = rows[i:i + BATCH]

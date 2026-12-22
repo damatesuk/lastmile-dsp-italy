@@ -34,10 +34,38 @@ def fetch_worksheets_day(sess, store, station, service_area_id, provider_id, day
     return items
 
 
+def worksheet_item_rows(station, items, artifact_id=None, retrieved_at=None):
+    """Elementos de la hoja de trabajo que NO son órdenes de trabajo (observado 22/12/2026): DSP_SCHEDULING_AGREEMENT (acuerdo de
+    bloque por tipo de servicio) y SHIPMENT_BY_SERVICE (envíos entregados / elegibles para pago por tipo de servicio y programa)."""
+    out = []
+    for w in items:
+        if "workOrderId" in w:
+            continue
+        d = dt.date.fromisoformat(w["localDate"])
+        pk = (w.get("packageDetails") or [{}])[0] if isinstance(w.get("packageDetails"), list) else {}
+        row = {"station": station, "service_date": d.isoformat(), "year_week": week_key(d), "worksheet_id": w.get("worksheetId") or "",
+               "item_type": w.get("type") or "UNKNOWN", "service_type_id": w.get("serviceTypeId") or "", "provider_id": w.get("dspProviderId") or w.get("providerId"),
+               "service_type_name": w.get("serviceTypeName"), "program_type": w.get("programType"), "status": w.get("status"), "suppressed": w.get("suppressed"),
+               "version": int(w["version"]) if str(w.get("version") or "").isdigit() else None,
+               "planned_duration": w.get("plannedDuration"), "planned_minutes": iso_duration_minutes(w.get("plannedDuration")),
+               "delivered_shipments": w.get("deliveredShipments"), "delivered_shipments_swa": w.get("deliveredShipmentsSWA"),
+               "payment_eligible_delivered": w.get("paymentEligibleDeliveredPackages"), "payment_eligible_pickup": w.get("paymentEligiblePickupPackages"),
+               "program_eligible_for_payment": w.get("isProgramTypeEligibleForPayment"), "package_total": pk.get("totalCount"),
+               "source_last_updated": w.get("lastUpdatedTime"), "payload": w, "content_hash": content_hash(w)}
+        if artifact_id:
+            row["artifact_id"] = artifact_id
+        if retrieved_at:
+            row["retrieved_at"] = retrieved_at
+        out.append(row)
+    return out
+
+
 def worksheet_rows(station, items, artifact_id=None, retrieved_at=None):
-    """→ (routes, executions)"""
+    """→ (routes, executions) a partir de los elementos WORK_ORDER; el resto va a worksheet_item_rows()."""
     routes, execs = [], []
     for w in items:
+        if "workOrderId" not in w:
+            continue
         d = dt.date.fromisoformat(w["localDate"])
         pm = iso_duration_minutes(w.get("plannedDuration"))
         dist = w.get("distancePlanned") or {}

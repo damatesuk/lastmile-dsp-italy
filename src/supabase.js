@@ -67,7 +67,10 @@ export const fetchInvoices = station =>
   take(dsp().from("invoices").select("batch_id,draft_invoice_number,invoice_week,invoice_date,service_period_start_v2,service_period_start,service_period_end,amount,currency,workflow_tab,approval_status,status,govt_approval_status,payment_date,expected_payment_date,dispute_due_date,dispute_window_status,retrieved_at").eq("station", station).order("invoice_date", { ascending: false }));
 
 export const fetchInvoiceLines = batchId =>
-  take(dsp().from("invoice_lines").select("section,line_no,service_date,description,quantity,unit_price,tax_rate,net_amount,total_amount").eq("batch_id", batchId).order("section").order("line_no"));
+  take(dsp().from("invoice_lines").select("section,line_no,service_date,description,quantity,unit_price,tax_rate,net_amount,tax_amount,total_amount").eq("batch_id", batchId).order("section").order("line_no"));
+
+export const fetchInvoiceDocument = batchId =>
+  take(dsp().from("invoice_documents").select("draft_invoice_number,sha256,byte_size,parsed,parse_note,retrieved_at").eq("batch_id", batchId)).then(r => r[0] || null);
 
 export const fetchHours = (station, fromIso, toIso) =>
   take(dsp().from("v_planned_block_hours_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));

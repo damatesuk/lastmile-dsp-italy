@@ -1,15 +1,25 @@
 Fattura
-Numero Fattura: INV-ITCC3T14-0000001
-Data fattura: 05/12/2026
+Importo dovuto: 26.600,50 €
 Riepilogo
-Sameday Parcel - Block of 4 Hours 68 300.00 20400.00 22%
-Sameday Parcel - Block of 2 Hours 30 Minutes 6 187.50 1125.00 22%
-Multi-Use - Block of 3 hours 10 225.00 2250.00 22%
-Fuel Allowance 7914 0.21 1661.94 22%
-Subtotale: 25436.94
-Totale IVA: 1164.04
-Importo totale: 26600.98
-Dettagli fattura
-03/12/2026 Sameday Parcel - Block of 4 Hours 21 300.00 22% 6300.00 7686.00
-03/12/2026 Fuel Allowance 2609 0.21 22% 547.89 668.43
-04/12/2026 Sameday Parcel - Block of 4 Hours 27 300.00 22% 8100.00 9882.00
+Descrizione Quantità Prezzo (€) Importo IVA (€) Totale (€)
+Sameday Parcel - Block of 4 Hours 86 163,85 3.100,30 17.191,40
+Sameday Parcel - Block of 3 Hours 30 Minutes 28 163,80 1.009,12 5.595,52
+Multi-Use - Block of 3 Hours 18 89,30 353,70 1.961,10
+FuelAllowance 7154 0,21 334,17 1.852,96
+Sub-totale (€) 21.803,69
+Importo IVA (€) 4.796,81
+Importo totale (€) 26.600,50
+Dettagli
+Data Descrizione Quantità Prezzo (€) Tasse Rateo Importo IVA (€) Totale (€)
+03/12/2026 Multi-Use - Block of 3 Hours 9 89,30 VAT 22 22% 176,85 980,55
+03/12/2026 Sameday Parcel - Block 9 163,80 VAT 22 22% 324,36 1.798,56
+03/12/2026 Sameday Parcel - Block of 4 Hours 21 163,85 VAT 22 22% 757,05 4.197,90
+03/12/2026 FuelAllowance 2008 0,21 VAT 22 22% 93,76 520,06
+04/12/2026 FuelAllowance 2716 0,21 VAT 22 22% 126,87 703,45
+04/12/2026 Sameday Parcel - Block of 4 Hours 33 163,85 VAT 22 22% 1.189,65 6.596,70
+04/12/2026 Multi-Use - Block of 3 Hours 3 89,30 VAT 22 22% 58,95 326,85
+04/12/2026 Sameday Parcel - Block 10 163,80 VAT 22 22% 360,40 1.998,40
+05/12/2026 FuelAllowance 2430 0,21 VAT 22 22% 113,54 629,45
+05/12/2026 Sameday Parcel - Block 9 163,80 VAT 22 22% 324,36 1.798,56
+05/12/2026 Sameday Parcel - Block of 4 Hours 32 163,85 VAT 22 22% 1.153,60 6.396,80
+05/12/2026 Multi-Use - Block of 3 Hours 6 89,30 VAT 22 22% 117,90 653,70

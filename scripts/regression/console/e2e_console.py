@@ -109,7 +109,9 @@ async def main():
         w49 = pg.locator("[data-kpi=console-invoices] tbody tr[data-batch]").filter(has_text="W49").first
         await w49.click(); await pg.wait_for_timeout(2000)
         lines_txt = await pg.inner_text("[data-kpi=console-invoices]")
-        check("lines: summary total €25,436.94 and 4 Hours block line", "€25,436.94" in lines_txt and "Block of 4 Hours" in lines_txt, lines_txt[-400:])
+        check("lines: summary totals €21,803.69 net / €4,797.29 VAT (Σ lines; PDF prints 4,796.81) / €26,600.98 and 4 Hours block line", "€21,803.69" in lines_txt and "€4,797.29" in lines_txt and "€26,600.98" in lines_txt and "Block of 4 Hours" in lines_txt, lines_txt[-600:])
+        rec_txt = await pg.inner_text("[data-kpi=invoice-recon]")
+        check("recon line: PDF €26,600.50 vs console €26,600.98, diff €0.48", "€26,600.50" in rec_txt and "€26,600.98" in rec_txt and "€0.48" in rec_txt, rec_txt)
         await pg.screenshot(path="/home/claude/dit8/shots/console_finance.png", full_page=True); OUT["shots"].append("console_finance.png")
         # 6) viewer no puede leer facturas aunque pida la URL (RLS) — consulta directa con su JWT
         tok = open("/tmp/pgrst/user_viewer.jwt").read().strip()

@@ -137,13 +137,23 @@ def document_and_lines(row, pdf_bytes, artifact_id=None):
         p = parse_invoice_pdf_text(text)
         for i, l in enumerate(p["summary"], 1):
             lines.append({"batch_id": row["batch_id"], "draft_invoice_number": row["draft_invoice_number"], "section": "summary", "line_no": i,
-                          "description": l["description"], "quantity": l["quantity"], "unit_price": l["unit_price"], "tax_rate": l.get("tax_rate"), "net_amount": l.get("net_amount"), "total_amount": None, "raw": l["raw"], "currency": row.get("currency") or "EUR"})
+                          "description": l["description"], "quantity": l["quantity"], "unit_price": l["unit_price"], "tax_rate": l.get("tax_rate"),
+                          "net_amount": l.get("net_amount"), "tax_amount": l.get("tax_amount"), "total_amount": l.get("total_amount"), "raw": l["raw"], "currency": row.get("currency") or "EUR"})
         for i, l in enumerate(p["detail"], 1):
             lines.append({"batch_id": row["batch_id"], "draft_invoice_number": row["draft_invoice_number"], "section": "detail", "line_no": i,
                           "service_date": l["service_date"].isoformat(), "description": l["description"], "quantity": l["quantity"], "unit_price": l["unit_price"],
-                          "tax_rate": l["tax_rate"], "net_amount": l["net_amount"], "total_amount": l["total_amount"], "raw": l["raw"], "currency": row.get("currency") or "EUR"})
+                          "tax_rate": l["tax_rate"], "net_amount": l["net_amount"], "tax_amount": l.get("tax_amount"), "total_amount": l["total_amount"], "raw": l["raw"], "currency": row.get("currency") or "EUR"})
         doc["parsed"] = bool(lines)
-        doc["parse_note"] = json.dumps({"totals": p["totals"], "unparsed": p["unparsed"][:40], "raw_lines": p["raw_lines"]}, ensure_ascii=False)
+        # conciliación: suma de totales de línea vs total impreso vs importe de la consola (se registran las tres cifras; no se corrige ninguna)
+        sum_summary = round(sum(float(l["total_amount"] or 0) for l in p["summary"]), 2)
+        sum_detail = round(sum(float(l["total_amount"] or 0) for l in p["detail"]), 2)
+        printed = p["totals"].get("importo totale")
+        console_amt = float(row["amount"]) if row.get("amount") not in (None, "") else None
+        recon = {"sum_summary_totals": sum_summary, "sum_detail_totals": sum_detail, "pdf_importo_totale": printed, "pdf_importo_dovuto": p["totals"].get("importo dovuto"),
+                 "console_amount": console_amt,
+                 "diff_console_vs_pdf_total": round(console_amt - printed, 2) if console_amt is not None and printed is not None else None,
+                 "diff_console_vs_sum_summary": round(console_amt - sum_summary, 2) if console_amt is not None else None}
+        doc["parse_note"] = json.dumps({"totals": p["totals"], "reconciliation": recon, "unparsed": p["unparsed"][:40], "raw_lines": p["raw_lines"]}, ensure_ascii=False)
     except Exception as e:  # noqa: BLE001
         doc["parse_note"] = f"error: {e}"
     return doc, lines

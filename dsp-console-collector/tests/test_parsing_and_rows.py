@@ -102,17 +102,34 @@ def test_invoice_rows_checkpoints():
 
 
 def test_invoice_pdf_text_lines_do_not_inflate_total():
+    """PDF real W49 (líneas de servicio): resumen 4 líneas, detalle 12; neto = total − IVA; los tres totales se conservan sin «corregir»."""
     p = parsing.parse_invoice_pdf_text((F / "invoice_pdf_text_sample.txt").read_text(encoding="utf-8"))
-    assert len(p["summary"]) == 4 and len(p["detail"]) == 3 and p["unparsed"] == []
-    assert round(sum(l["net_amount"] for l in p["summary"]), 2) == 25436.94 == p["totals"]["subtotale"] and p["summary"][0]["tax_rate"] == 22
-    assert p["totals"]["importo totale"] == 26600.98
-    assert p["detail"][0]["service_date"] == dt.date(2026, 12, 3) and p["detail"][0]["quantity"] == 21 and p["detail"][0]["total_amount"] == 7686.00
+    assert len(p["summary"]) == 4 and len(p["detail"]) == 12 and p["unparsed"] == []
+    s0 = p["summary"][0]
+    assert (s0["quantity"], s0["unit_price"], s0["tax_amount"], s0["total_amount"], s0["net_amount"]) == (86, 163.85, 3100.30, 17191.40, 14091.10)
+    assert p["totals"] == {"importo dovuto": 26600.50, "subtotale": 21803.69, "importo iva": 4796.81, "importo totale": 26600.50}
+    assert round(sum(l["total_amount"] for l in p["summary"]), 2) == 26600.98          # = importe de la consola; el PDF imprime 26.600,50 (−0,48)
+    assert round(sum(l["total_amount"] for l in p["detail"]), 2) == 26600.98
+    d0 = p["detail"][0]
+    assert d0["service_date"] == dt.date(2026, 12, 3) and d0["tax_rate"] == 22 and d0["tax_amount"] == 176.85 and d0["total_amount"] == 980.55 and d0["net_amount"] == 803.70
+    # conciliación registrada en el documento
+    row = {"batch_id": "b", "draft_invoice_number": "d", "amount": "26600.98", "currency": "EUR"}
+    invoices.pdf_text = lambda data: (F / "invoice_pdf_text_sample.txt").read_text(encoding="utf-8")
+    doc, lines = invoices.document_and_lines(row, b"%PDF-fake")
+    rec = json.loads(doc["parse_note"])["reconciliation"]
+    assert doc["parsed"] and len(lines) == 16 and rec["pdf_importo_totale"] == 26600.50 and rec["console_amount"] == 26600.98 and rec["diff_console_vs_pdf_total"] == 0.48 and rec["diff_console_vs_sum_summary"] == 0.0
 
 
 # ── Harmony ──
 def test_worksheet_rows_durations_and_exclusions():
     routes, execs = harmony.worksheet_rows("DIT8", load("worksheets_2026-12-21.json"))
-    assert len(routes) == 2 and len(execs) == 1
+    assert len(routes) == 2 and len(execs) == 1      # los elementos sin workOrderId (acuerdo DSP, envíos por servicio) no son rutas
+    items = harmony.worksheet_item_rows("DIT8", load("worksheets_2026-12-21.json"))
+    assert {i["item_type"] for i in items} == {"DSP_SCHEDULING_AGREEMENT", "SHIPMENT_BY_SERVICE"}
+    sbs = next(i for i in items if i["item_type"] == "SHIPMENT_BY_SERVICE")
+    assert sbs["delivered_shipments"] == 781 and sbs["payment_eligible_delivered"] == 781 and sbs["package_total"] == 841 and sbs["program_type"] == "AMZL"
+    agr = next(i for i in items if i["item_type"] == "DSP_SCHEDULING_AGREEMENT")
+    assert agr["planned_minutes"] == 210 and agr["service_type_name"] == "Sameday Parcel" and agr["version"] == 5
     r = {x["route_code"]: x for x in routes}
     assert r["SA_A39"]["planned_minutes"] == 240 and r["SA_A39"]["distance_planned_km"] == 71 and r["SA_A39"]["suppressed"] is False and r["SA_A39"]["year_week"] == "2026-W52"
     assert r["MU_B02"]["planned_minutes"] == 210 and r["MU_B02"]["suppressed"] is True
@@ -192,3 +209,19 @@ def test_missing_week_marked_not_zero():
     have = {r["year_week"] for r in rows}
     missing = [wk for wk in config.weeks_between("2026-W50", "2026-W51") if wk not in have]
     assert missing == ["2026-W51"]
+
+
+def test_upsert_dedupes_rows_with_same_key(monkeypatch):
+    """Dos filas con la misma clave en un lote (reintento, columna repetida, misma métrica en dos páginas) → una sola petición sin duplicados."""
+    import dspc.loader as loader
+    sb = loader.Supabase("https://x.supabase.co", "k")
+    sent = []
+    monkeypatch.setattr(sb, "_req", lambda method, path, body=None, headers=None, params=None: sent.append(body))
+    n = sb.upsert("station_metrics_daily", [{"station": "DIT8", "service_date": "2026-12-21", "delivered": 1}, {"station": "DIT8", "service_date": "2026-12-21", "delivered": 2}, {"station": "DIT8", "service_date": "2026-12-20", "delivered": 3}])
+    assert n == 2 and len(sent[0]) == 2 and {r["delivered"] for r in sent[0]} == {2, 3}
+    from dspc import cli
+    manifest = {"p1": {"tables": [{"table": "dsp_station_weekly_quality", "columns": [{"field": "dcr_metric", "title": "DCR"}]}]},
+                "p2": {"tables": [{"table": "dsp_station_weekly_quality", "columns": [{"field": "dcr_metric", "title": "DCR"}, {"field": "cc_metric", "title": "CC"}]}]}}
+    rows = cli._manifest_rows(manifest)
+    assert sorted(r["metric_key"] for r in rows) == ["performance.dsp_station_weekly_quality.cc_metric", "performance.dsp_station_weekly_quality.dcr_metric"]
+    assert next(r for r in rows if r["field"] == "dcr_metric")["breakdowns"] == ["p1", "p2"]

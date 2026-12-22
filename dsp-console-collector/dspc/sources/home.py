@@ -14,16 +14,21 @@ CAPACITY = "/fleet-management/api/v2/capacity"
 VEHICLES = "/fleet-management/api/vehicles"
 
 
-def fetch_work_summaries(sess, store, station, dsp_id, service_area_id, d_from, d_to, block_days=31):
-    """getWorkSummaries acepta un rango; se pide por bloques de ≤ 31 días."""
+def fetch_work_summaries(sess, store, station, dsp_id, service_area_id, d_from, d_to, block_days=None):
+    """getWorkSummaries con un rango from..to devuelve UNA fila agregada etiquetada con `from` (observado 22/12/2026: 29/11..22/12 →
+    1 fila, scheduled 807). Para obtener el grano diario se pide día a día (from = to = día); la fila lleva data_date = día pedido."""
     rows = []
     days = [d_from + dt.timedelta(days=i) for i in range((d_to - d_from).days + 1)]
-    for block in chunks(days, block_days):
-        params = {"dspId": dsp_id, "from": block[0].isoformat(), "to": block[-1].isoformat(), "serviceAreaId": service_area_id}
+    for day in days:
+        params = {"dspId": dsp_id, "from": day.isoformat(), "to": day.isoformat(), "serviceAreaId": service_area_id}
         data, body = sess.get_json(WORK, params)
         t = table_rows(data)
         part = t.get("dsp-station-daily-work-summaries", [])
-        store.save("home.work_summaries", station, "range", f"{block[0]}..{block[-1]}", {"path": WORK, "params": params}, body, row_count=len(part), outcome="ok" if part else "empty")
+        for r in part:
+            r.setdefault("data_date", day.isoformat())
+            if r.get("data_date", "")[:10] != day.isoformat():
+                r["data_date"] = day.isoformat()          # la API etiqueta con `from`; para una petición de un día coincide
+        store.save("home.work_summaries", station, "day", day.isoformat(), {"path": WORK, "params": params}, body, row_count=len(part), outcome="ok" if part else "empty")
         rows.extend(part)
     return rows
 

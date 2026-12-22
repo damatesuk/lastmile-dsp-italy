@@ -154,39 +154,49 @@ def _num(s):
 
 
 def parse_invoice_pdf_text(text):
-    """Extrae líneas del texto del PDF de factura. Devuelve {'summary':[…], 'detail':[…], 'totals':{…}, 'raw_lines':n}.
-    Resumen: <descripción> <cantidad> <precio> <importe neto> <tasa IVA> … ; Detalle: <fecha dd/mm/yyyy> <descripción> <cantidad> <precio> <IVA%> <neto> <total>.
-    Las líneas que no encajan se devuelven en 'unparsed' para revisión (nunca se descartan en silencio)."""
+    """Extrae las líneas del PDF de factura de Amazon (formato observado en DIT8 el 22/12/2026, números en formato italiano):
+      cabecera resumen  «Descrizione Quantità Prezzo (€) Importo IVA (€) Totale (€)»
+      línea resumen     <descripción> <cantidad> <precio> <importe IVA> <total>
+      totales           «Sub-totale (€) n», «Importo IVA (€) n», «Importo totale (€) n», «Importo dovuto: n €»
+      cabecera detalle  «Data Descrizione Quantità Prezzo (€) Tasse Rateo Importo IVA (€) Totale (€)»
+      línea detalle     <dd/mm/yyyy> <descripción> <cantidad> <precio> VAT 22 22% <importe IVA> <total>
+    El neto se deriva como total − IVA (no se imprime). Las líneas que no encajan van a 'unparsed' (nunca se descartan en silencio).
+    Devuelve {'summary', 'detail', 'totals', 'unparsed', 'raw_lines'}."""
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     summary, detail, unparsed = [], [], []
     totals = {}
     section = None
+    pct_num = r"(" + NUM + r")\s*%"
     for l in lines:
         low = l.lower()
-        if low.startswith("riepilogo"):
+        if low.startswith("riepilogo") or low.startswith("descrizione quantità") or low.startswith("descrizione quantita"):
             section = "summary"
             continue
-        if low.startswith("dettagli") or low.startswith("dettaglio"):
+        if low.startswith("dettagli") or low.startswith("dettaglio") or low.startswith("data descrizione"):
             section = "detail"
             continue
-        m_tot = re.match(r"(subtotale|imponibile|totale iva|iva|importo totale|totale)\s*[:\s]\s*(?:€\s*)?(" + NUM + r")\s*(?:€)?$", low)
+        m_tot = re.match(r"^(sub-?totale|subtotale|imponibile|importo iva|totale iva|iva|importo totale|importo dovuto|totale)\s*(?:\(€\))?\s*[:\s]\s*(?:€\s*)?(" + NUM + r")\s*(?:€)?$", low)
         if m_tot:
-            totals[m_tot.group(1)] = _num(m_tot.group(2))
+            key = m_tot.group(1).replace("sub-totale", "subtotale")
+            totals[key] = _num(m_tot.group(2))
             continue
         if section == "detail":
-            m = re.match(r"^(\d{2}/\d{2}/\d{4})\s+(.+?)\s+(" + NUM + r")\s+(" + NUM + r")\s+(" + NUM + r")\s*%?\s+(" + NUM + r")\s+(" + NUM + r")$", l)
+            # «… <cantidad> <precio> VAT 22 22% <IVA> <total>»: el código de impuesto (VAT 22) es opcional; la tasa lleva %
+            m = re.match(r"^(\d{2}/\d{2}/\d{4})\s+(.+?)\s+(" + NUM + r")\s+(" + NUM + r")\s+(?:[A-Za-z]+\s+\S+\s+)?" + pct_num + r"\s+(" + NUM + r")\s+(" + NUM + r")$", l)
             if m:
-                d, desc, qty, price, tax, net, total = m.groups()
+                d, desc, qty, price, tax_rate, vat, total = m.groups()
+                vat_v, total_v = _num(vat), _num(total)
                 detail.append({"service_date": dt.datetime.strptime(d, "%d/%m/%Y").date(), "description": desc.strip(), "quantity": _num(qty),
-                               "unit_price": _num(price), "tax_rate": _num(tax), "net_amount": _num(net), "total_amount": _num(total), "raw": l})
+                               "unit_price": _num(price), "tax_rate": _num(tax_rate), "tax_amount": vat_v,
+                               "net_amount": round(total_v - vat_v, 2) if total_v is not None and vat_v is not None else None, "total_amount": total_v, "raw": l})
                 continue
         if section == "summary":
-            # <descripción> <cantidad> <precio> <neto> <IVA%>  ó  <descripción> <cantidad> <precio> <IVA%> <neto>
-            m = re.match(r"^(.+?)\s+(" + NUM + r")\s+(" + NUM + r")\s+(" + NUM + r")(%?)\s+(" + NUM + r")(%?)$", l)
+            m = re.match(r"^(.+?)\s+(" + NUM + r")\s+(" + NUM + r")\s+(" + NUM + r")\s+(" + NUM + r")$", l)
             if m:
-                desc, qty, price, a, a_pct, b, b_pct = m.groups()
-                tax, net = (_num(b), _num(a)) if b_pct else ((_num(a), _num(b)) if a_pct else (None, _num(b)))
-                summary.append({"description": desc.strip(), "quantity": _num(qty), "unit_price": _num(price), "col3": net, "col4": tax, "tax_rate": tax, "net_amount": net, "raw": l})
+                desc, qty, price, vat, total = m.groups()
+                vat_v, total_v = _num(vat), _num(total)
+                summary.append({"description": desc.strip(), "quantity": _num(qty), "unit_price": _num(price), "tax_amount": vat_v, "total_amount": total_v,
+                                "net_amount": round(total_v - vat_v, 2) if total_v is not None and vat_v is not None else None, "tax_rate": None, "raw": l})
                 continue
         if section:
             unparsed.append(l)
