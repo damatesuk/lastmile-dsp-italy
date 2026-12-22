@@ -225,3 +225,14 @@ def test_upsert_dedupes_rows_with_same_key(monkeypatch):
     rows = cli._manifest_rows(manifest)
     assert sorted(r["metric_key"] for r in rows) == ["performance.dsp_station_weekly_quality.cc_metric", "performance.dsp_station_weekly_quality.dcr_metric"]
     assert next(r for r in rows if r["field"] == "dcr_metric")["breakdowns"] == ["p1", "p2"]
+
+
+def test_perf_rows_native_grain():
+    """Conjuntos de la página Qualità → dsp.perf_rows: clave por periodo (y conductor en da_*), semana Amazon, payload íntegro."""
+    daily = [{"data_date": "2026-12-08", "dcr_metric": 0.91, "dnr_dpmo_metric": 4100, "dc_dpmo": 20000, "cc_metric": 0.98, "contacts": 50, "contact_opportunity": 51, "contact_miss": 1, "last_updated_time": "2026-12-09T05:00:00Z"}]
+    rows = performance.perf_rows("DIT8", "dsp_station_daily_quality", "day", daily)
+    assert rows[0]["period_key"] == "2026-12-08" and rows[0]["year_week"] == "2026-W50" and rows[0]["row_key"] == "" and rows[0]["payload"]["dc_dpmo"] == 20000
+    da = [{"data_date": "2026-50", "transporter_id": "ATEST1", "da_name": "X", "rts_all": 3, "rts_customer_unavailable": 2, "dc_dpmo": 15000}]
+    rows = performance.perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", da, per_da=True)
+    assert rows[0]["period_key"] == "2026-W50" and rows[0]["row_key"] == "ATEST1" and rows[0]["service_date"] is None
+    assert performance.perf_rows("DIT8", "x", "day", [{"no_date": 1}]) == []

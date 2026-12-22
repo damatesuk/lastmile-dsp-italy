@@ -16,3 +16,4 @@ dsp-console-collector/.env
 dsp-console-collector/.venv/
 dsp-console-collector/logs/
 data/dspconsole/
+dist_preview/

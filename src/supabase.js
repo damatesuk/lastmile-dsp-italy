@@ -60,6 +60,20 @@ export const fetchStationWeeks = (station, fromKey, toKey) =>
 export const fetchStationDays = (station, fromIso, toIso) =>
   take(dsp().from("v_station_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
 
+export const fetchScorecards = (station, fromKey, toKey) =>
+  take(dsp().from("station_week_scorecard").select("year_week,availability,overall_score,overall_tier,final_tier,dcr,dcr_tier,dnr_dpmo,dnr_dpmo_tier,ndnr_dpmo,ndnr_dpmo_tier,pod,pod_tier,cc,cc_tier,cdf_dpmo,cdf_dpmo_tier,customer_delivery_feedback,customer_delivery_feedback_tier,dsc_dpmo,dsc_dpmo_tier,quality_score,quality_metric,quality_tier,safety_score,safety_tier,team_tier,dvic_compliance,dvic_score,dvic_tier,vsa_score,safety_status,delivered,dispatched,source_last_updated,safety_last_updated,retrieved_at,payload,safety_payload").eq("station", station).order("year_week"))
+    .then(rows => rows.filter(r => weekStartIso(r.year_week) >= weekStartIso(fromKey) && weekStartIso(r.year_week) <= weekStartIso(toKey)));
+
+export const fetchDaWeek = (station, yearWeek) =>
+  take(dsp().from("da_week_metrics").select("transporter_id,da_name,delivered,dispatched,dnr,dnr_dpmo,ndnr_dpmo,dcr,pod,cc,cdf_dpmo,customer_delivery_feedback,dsc_dpmo,escalations_count").eq("station", station).eq("year_week", yearWeek).order("delivered", { ascending: false }));
+
+export const fetchQualityDays = (station, fromIso, toIso) =>
+  take(dsp().from("v_station_quality_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
+export const fetchRtsDays = (station, fromIso, toIso) =>
+  take(dsp().from("v_station_rts_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
+export const fetchPerfRows = (station, dataset, periodKey) =>
+  take(dsp().from("perf_rows").select("row_key,period_key,payload,source_last_updated").eq("station", station).eq("dataset", dataset).eq("period_key", periodKey));
+
 export const fetchScorecardHistory = (station, fromKey, toKey) =>
   take(dsp().from("station_week_scorecard_history").select("year_week,overall_score,overall_tier,dcr,cc,content_hash,superseded_at").eq("station", station).order("superseded_at", { ascending: false }).limit(50));
 

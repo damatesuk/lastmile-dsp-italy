@@ -14,6 +14,16 @@ DAILY_CHUNK = 7
 GETDATA = "/performance/api/v1/getData"
 WEEKLY_SETS = ["dsp_station_weekly_quality", "dsp_station_weekly_safety", "dsp_weekly_psb", "dsp_station_weekly_safety_netradyne"]
 DA_SETS = ["da_dsp_station_weekly_performance", "da_dsp_station_weekly_quality"]
+# Página Qualità (dsp_quality): conjuntos a grano nativo → dsp.perf_rows. (dataset, timeFrame, parámetros extra, ¿fila por conductor?)
+QUALITY_SETS = [
+    ("dsp_station_daily_quality", "Daily", {"program": "{program}"}, False),
+    ("dsp_daily_rts", "Daily", {}, False),
+    ("da_dsp_weekly_rts_deep_dive", "Weekly", {"program": "{program}"}, True),
+    ("da_dsp_station_weekly_supplemental_quality", "Weekly", {}, True),
+    ("da_dsp_weekly_rts", "Weekly", {}, True),
+    ("da_dsp_daily_rts_deep_dive", "Daily", {"program": "{program}"}, True),
+    ("da_dsp_station_daily_supplemental_quality", "Daily", {}, True),
+]
 
 
 def _get_set(sess, store, dataset, station, dsp_code, time_frame, frm, to, extra=None, period_kind="range"):
@@ -180,4 +190,48 @@ def page_manifest(sess, store, page_ids=("dsp_dashboard_overview", "station_dsp_
             "scores": [{"id": s.get("id"), "title": s.get("title"), "value": s.get("scoreValue"), "tier": s.get("tierValue"), "table": (s.get("dataSource") or {}).get("ddbTable")} for s in pc.get("scoreTemplates") or []],
             "scoreSummaries": [{"id": s.get("id"), "table": (s.get("dataSource") or {}).get("ddbTable"), "categories": [c.get("title") for c in s.get("categories") or []]} for s in pc.get("scoreSummaryTemplates") or []],
         }
+    return out
+
+
+def fetch_quality_sets(sess, store, station, dsp_code, k_from, k_to, d_from, d_to, program="AMZL", sets=QUALITY_SETS):
+    """Descarga los conjuntos de la página Qualità en bloques (6 semanas / 7 días) → {dataset: {"grain": …, "rows": […]}}.
+    Un conjunto no disponible (HTTP 4xx) se registra como artefacto con outcome=error y no interrumpe los demás."""
+    out = {}
+    for ds, tf, extra, per_da in sets:
+        ex = {k: (v.format(program=program) if isinstance(v, str) else v) for k, v in extra.items()}
+        rows = []
+        try:
+            if tf == "Weekly":
+                for block in chunks(weeks_between(k_from, k_to), WEEKLY_CHUNK):
+                    rows.extend(_get_set(sess, store, ds, station, dsp_code, "Weekly", block[0], block[-1], ex or None))
+            else:
+                days = [d_from + dt.timedelta(days=i) for i in range((d_to - d_from).days + 1)]
+                for block in chunks(days, DAILY_CHUNK):
+                    rows.extend(_get_set(sess, store, ds, station, dsp_code, "Daily", block[0].isoformat(), block[-1].isoformat(), ex or None))
+        except ApiError as e:
+            rows = []
+        out[ds] = {"grain": "week" if tf == "Weekly" else "day", "per_da": per_da, "rows": rows}
+    return out
+
+
+def perf_rows(station, dataset, grain, rows, per_da=False, artifact_id=None, retrieved_at=None):
+    """→ filas de dsp.perf_rows (una por periodo [× conductor]); la clave de fila es el transporter_id en los conjuntos da_*."""
+    out = []
+    for r in rows:
+        dd = r.get("data_date") or r.get("date")
+        if not dd:
+            continue
+        if grain == "day":
+            d = dt.date.fromisoformat(dd[:10])
+            period, yw, sd = d.isoformat(), week_key(d), d.isoformat()
+        else:
+            period = yw = week_key_from_data_date(dd)
+            sd = None
+        row = {"station": station, "dataset": dataset, "grain": grain, "period_key": period, "row_key": (r.get("transporter_id") or r.get("provider_id") or "") if per_da else "",
+               "year_week": yw, "service_date": sd, "source_last_updated": r.get("last_updated_time"), "payload": r, "content_hash": content_hash(r)}
+        if artifact_id:
+            row["artifact_id"] = artifact_id
+        if retrieved_at:
+            row["retrieved_at"] = retrieved_at
+        out.append(row)
     return out

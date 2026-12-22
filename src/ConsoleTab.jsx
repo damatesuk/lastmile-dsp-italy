@@ -2,7 +2,7 @@
 // Fuente: Supabase (esquema dsp) con la sesión del usuario → RLS decide qué ve cada rol. Nada de esto vive en el bundle estático.
 import React, { useEffect, useMemo, useState } from "react";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import { fetchStationWeeks, fetchStationDays, fetchInvoices, fetchInvoiceLines, fetchInvoiceDocument, fetchHours, fetchBillableBlocks, fetchWorksheetStatus, fetchLastRun, weekStartIso, weekEndIso, roleAllows } from "./supabase";
+import { fetchScorecards, fetchDaWeek, fetchQualityDays, fetchRtsDays, fetchPerfRows, fetchStationWeeks, fetchStationDays, fetchInvoices, fetchInvoiceLines, fetchInvoiceDocument, fetchHours, fetchBillableBlocks, fetchWorksheetStatus, fetchLastRun, weekStartIso, weekEndIso, roleAllows } from "./supabase";
 
 const CT = {
   en: { station: "Station", finance: "Finance", hours: "Hours", week: "Weekly", day: "Daily", source: "Amazon DSP Console · logistics.amazon.it", loading: "loading…", error: "could not load", none: "no rows in the selected range",
@@ -10,22 +10,23 @@ const CT = {
     freshness: "Last import", retrieved: "retrieved", amazonUpdated: "Amazon last updated", noScorecard: "No scorecard published for this week yet — Amazon publishes the weekly scorecard a few days after the week closes.", dnrNote: "DIT8 DNR is Amazon's AMZL DNR DPMO (per million); it is not the Lighthouse DNR % used for the SSD stations and the two are not compared.",
     dailyTitle: "Delivered per day", dnrTitle: "DNR DPMO per day", date: "Date", weekCol: "Week", status: "Status", ledger: "Invoice ledger", invoiceWeek: "Inv. week", period: "Service period", invoiceDate: "Invoice date", amount: "Amount", paid: "Paid on", expected: "Expected", disputeDue: "Dispute by", total: "Total", byTab: "By status", lines: "lines", summaryLines: "Invoice lines (summary)", detailLines: "Daily detail", qty: "Qty", unit: "Unit", net: "Net", tax: "VAT", noLines: "no parsed lines (PDF not fetched or not parsable)", recon: "PDF check", pdfTotal: "PDF total", consoleAmount: "Console amount", diff: "Difference", noPdf: "PDF not fetched",
     hoursTitle: "Planned block hours (worksheets)", hoursNote: "Planned block hours = sum of planned route durations on the worksheets, by worksheet status. Not approved hours: Amazon's approval and payment exclusion are separate facts (see «Escluso?» in the weekly report); no hours are inferred from invoice values.", plannedH: "Planned h", notSuppH: "Planned h (not suppressed)", clockedH: "Clocked h", suppressed: "suppressed", wsStatus: "Worksheet status", submitted: "submitted", completedWs: "completed", disputed: "disputed", unverified: "unverified",
-    billableTitle: "Billable blocks per day (worksheets)", billableNote: "Validated against the W49 invoice: the invoiced quantity per block type equals the number of SUBMITTED, non-suppressed work orders of that service type and duration on the day, and the fuel allowance quantity equals their reimbursable km. Amounts are never derived here.", svcType: "Service type", block: "Block", billable: "Billable", km: "Reimb. km", shipPlanned: "Planned shipm.", wsCheck: "Worksheets", wsMatch: "match", wsMismatch: "differs", wsNa: "n/a", routesHdr: "Routes (metrics)", wsDone: "Work summary done / open", rulesNote: "Worksheets column — validated against the W49/W50 invoices: block quantities = non-suppressed work orders of that type and duration; fuel = their reimbursable km; AMZL Late Cancel = the day's work-summary late cancels (Σ = day total); DSP Bonus Coverage = the day's completed routes (Σ). Anything else shows n/a.", tabs: { AZ: "Pending DSP action", REV: "Under review", PR: "Ready for payment", CO: "Completed" }, noAccess: "Your role does not have access to this view." },
+    billableTitle: "Billable blocks per day (worksheets)", billableNote: "Validated against the W49 invoice: the invoiced quantity per block type equals the number of SUBMITTED, non-suppressed work orders of that service type and duration on the day, and the fuel allowance quantity equals their reimbursable km. Amounts are never derived here.", svcType: "Service type", block: "Block", billable: "Billable", km: "Reimb. km", shipPlanned: "Planned shipm.", wsCheck: "Worksheets", wsMatch: "match", wsMismatch: "differs", wsNa: "n/a", routesHdr: "Routes (metrics)", wsDone: "Work summary done / open", rulesNote: "Worksheets column — validated against the W49/W50 invoices: block quantities = non-suppressed work orders of that type and duration; fuel = their reimbursable km; AMZL Late Cancel = the day's work-summary late cancels (Σ = day total); DSP Bonus Coverage = the day's completed routes (Σ). Anything else shows n/a.", overview: "Overview (Amazon)", ovTitle: "Performance summary", standing: "Overall standing", finalTier: "final tier", safetyCat: "Safety & compliance", qualityCat: "Quality", teamCat: "Team", score: "score", lor: "Lost on road (LoR) DPMO", dscLong: "Delivery success conditions (DSC) DPMO", podLong: "Photo on delivery (POD)", ccLong: "Contact compliance (CC)", cdfLong: "Customer delivery feedback (CDF)", cdfDpmoLong: "CDF DPMO", dcrLong: "Delivery completion rate (DCR)", dnrLong: "Delivered not received (DNR) DPMO", dvicLong: "DVIC compliance", vsaLong: "VSA compliance", wow: "Week by week", drivers: "Drivers", driver: "Driver", ce: "CE", prevWeek: "previous week", nextWeek: "next week", vsPrev: "vs previous week", driversRestricted: "Driver-level rows are visible to ops and admin roles only.", noWeeks: "no scorecard weeks in the selected range", quality: "Quality (Amazon)", qTitle: "Quality", qSummary: "Metric summary", qDeepDive: "Metric charts", ced: "Customer escalation defect (CED) DPMO", qOverview: "Overview", qDcr: "Delivery completion rate", qDnr: "Delivered not received", qPod: "Photo on delivery", qCc: "Contact compliance", dailyOf: "daily, week", rtsReasons: "Return-to-station reasons", reason: "Reason", rtsAll: "RTS (all)", rtsCtrl: "RTS controllable", rtsExempt: "RTS exempted", rescued: "Rescued", transferredOut: "Transferred out", bc: "Business closed", cu: "Customer unavailable", anf: "Address not found", nsl: "No secure location", inacc: "Inaccessible location", oodt: "Out of drive time", damaged: "Damaged", otp: "OTP not available", dog: "Unsafe (dog)", locker: "Locker issue", weather: "Bad weather", resched: "Rescheduled by customer", objMissing: "Object missing", otherR: "Other", contacts: "Contacts", contactOpp: "Contact opportunities", contactMiss: "Contact misses", podSuccess: "POD success", podOpp: "POD opportunities", podBypass: "POD bypass", podRate: "POD rate", dcDpmo: "DC DPMO", delSuccess: "Delivery success", noData: "no rows for this week yet (collected daily after the week's first sync)", tabs: { AZ: "Pending DSP action", REV: "Under review", PR: "Ready for payment", CO: "Completed" }, noAccess: "Your role does not have access to this view." },
   it: { station: "Stazione", finance: "Finanza", hours: "Ore", week: "Settimanale", day: "Giornaliero", source: "Amazon DSP Console · logistics.amazon.it", loading: "caricamento…", error: "impossibile caricare", none: "nessuna riga nell'intervallo selezionato",
     scorecard: "Scorecard di stazione", published: "pubblicato", missing: "non pubblicato da Amazon", pending: "in attesa", overall: "Complessivo", tier: "livello", dcr: "DCR", dnr: "DNR DPMO", pod: "POD", cc: "Contact compliance", cdf: "CDF DPMO", dsc: "DSC DPMO", dvic: "DVIC", vsa: "VSA", delivered: "Consegnati", dispatched: "Spediti", routes: "Percorsi", rts: "RTS", rtsPct: "RTS %", scheduled: "pianificati", completed: "completati",
     freshness: "Ultimo import", retrieved: "scaricato", amazonUpdated: "Ultimo aggiornamento Amazon", noScorecard: "Scorecard non ancora pubblicata per questa settimana — Amazon la pubblica alcuni giorni dopo la chiusura della settimana.", dnrNote: "Il DNR di DIT8 è il DNR DPMO AMZL di Amazon (per milione); non è il DNR % Lighthouse delle stazioni SSD e i due non vengono confrontati.",
     dailyTitle: "Consegnati per giorno", dnrTitle: "DNR DPMO per giorno", date: "Data", weekCol: "Settimana", status: "Stato", ledger: "Registro fatture", invoiceWeek: "Sett. fatt.", period: "Periodo di servizio", invoiceDate: "Data fattura", amount: "Importo", paid: "Pagata il", expected: "Prevista", disputeDue: "Contestare entro", total: "Totale", byTab: "Per stato", lines: "righe", summaryLines: "Righe fattura (riepilogo)", detailLines: "Dettaglio giornaliero", qty: "Q.tà", unit: "Unitario", net: "Netto", tax: "IVA", noLines: "nessuna riga estratta (PDF non scaricato o non leggibile)", recon: "Controllo PDF", pdfTotal: "Totale PDF", consoleAmount: "Importo console", diff: "Differenza", noPdf: "PDF non scaricato",
     hoursTitle: "Ore di blocco pianificate (fogli di lavoro)", hoursNote: "Ore pianificate = somma delle durate pianificate dei percorsi nei fogli di lavoro, per stato del foglio. Non sono ore approvate: approvazione ed esclusione dal pagamento sono fatti separati (vedi «Escluso?» nel report settimanale); nessuna ora viene dedotta dagli importi fatturati.", plannedH: "Ore pian.", notSuppH: "Ore pian. (non soppresse)", clockedH: "Ore timbrate", suppressed: "soppressi", wsStatus: "Stato fogli di lavoro", submitted: "inviati", completedWs: "completati", disputed: "contestati", unverified: "non verificati",
-    billableTitle: "Blocchi fatturabili per giorno (fogli di lavoro)", billableNote: "Validato con la fattura W49: la quantità fatturata per tipo di blocco è il numero di ordini di lavoro SUBMITTED non soppressi di quel tipo di servizio e durata nel giorno; la quantità del carburante è la somma dei km rimborsabili. Nessun importo viene calcolato qui.", svcType: "Tipo di servizio", block: "Blocco", billable: "Fatturabili", km: "Km rimb.", shipPlanned: "Spediz. pianif.", wsCheck: "Fogli di lavoro", wsMatch: "coincide", wsMismatch: "differisce", wsNa: "n/d", routesHdr: "Percorsi (metriche)", wsDone: "Riepilogo lavoro completati / aperti", rulesNote: "Colonna Fogli di lavoro — validata con le fatture W49/W50: quantità dei blocchi = ordini di lavoro non soppressi di quel tipo e durata; carburante = i loro km rimborsabili; AMZL Late Cancel = late cancel del riepilogo giornaliero (Σ = totale del giorno); DSP Bonus Coverage = percorsi completati del giorno (Σ). Il resto mostra n/d.", tabs: { AZ: "Azione in sospeso", REV: "In fase di revisione", PR: "Pronto per il pagamento", CO: "Completato" }, noAccess: "Il tuo ruolo non ha accesso a questa vista." },
+    billableTitle: "Blocchi fatturabili per giorno (fogli di lavoro)", billableNote: "Validato con la fattura W49: la quantità fatturata per tipo di blocco è il numero di ordini di lavoro SUBMITTED non soppressi di quel tipo di servizio e durata nel giorno; la quantità del carburante è la somma dei km rimborsabili. Nessun importo viene calcolato qui.", svcType: "Tipo di servizio", block: "Blocco", billable: "Fatturabili", km: "Km rimb.", shipPlanned: "Spediz. pianif.", wsCheck: "Fogli di lavoro", wsMatch: "coincide", wsMismatch: "differisce", wsNa: "n/d", routesHdr: "Percorsi (metriche)", wsDone: "Riepilogo lavoro completati / aperti", rulesNote: "Colonna Fogli di lavoro — validata con le fatture W49/W50: quantità dei blocchi = ordini di lavoro non soppressi di quel tipo e durata; carburante = i loro km rimborsabili; AMZL Late Cancel = late cancel del riepilogo giornaliero (Σ = totale del giorno); DSP Bonus Coverage = percorsi completati del giorno (Σ). Il resto mostra n/d.", overview: "Riepilogo (Amazon)", ovTitle: "Riepilogo delle performance", standing: "Posizionamento complessivo", finalTier: "livello finale", safetyCat: "Sicurezza e conformità", qualityCat: "Qualità", teamCat: "Team", score: "punteggio", lor: "Smarriti su strada (LoR) DPMO", dscLong: "Condizioni di consegna riuscita (DSC) DPMO", podLong: "Foto alla consegna (POD)", ccLong: "Conformità dei contatti (CC)", cdfLong: "Feedback del cliente sulla consegna (CDF)", cdfDpmoLong: "CDF DPMO", dcrLong: "Tasso di completamento delle consegne (DCR)", dnrLong: "Consegnato non ricevuto (DNR) DPMO", dvicLong: "Conformità DVIC", vsaLong: "Conformità VSA", wow: "Settimana per settimana", drivers: "Autisti", driver: "Autista", ce: "CE", prevWeek: "settimana precedente", nextWeek: "settimana successiva", vsPrev: "vs settimana precedente", driversRestricted: "Le righe per autista sono visibili solo ai ruoli ops e admin.", noWeeks: "nessuna settimana con scorecard nell'intervallo selezionato", quality: "Qualità (Amazon)", qTitle: "Qualità", qSummary: "Riepilogo delle metriche", qDeepDive: "Grafici delle metriche", ced: "Difetto di escalation del cliente (CED) DPMO", qOverview: "Panoramica", qDcr: "Tasso di completamento delle consegne", qDnr: "Consegnato non ricevuto", qPod: "Foto alla consegna", qCc: "Conformità dei contatti", dailyOf: "giornaliero, settimana", rtsReasons: "Motivi di rientro in stazione", reason: "Motivo", rtsAll: "RTS (tutti)", rtsCtrl: "RTS controllabili", rtsExempt: "RTS esenti", rescued: "Recuperati", transferredOut: "Trasferiti", bc: "Attività chiusa", cu: "Cliente non disponibile", anf: "Indirizzo non trovato", nsl: "Nessun luogo sicuro", inacc: "Luogo inaccessibile", oodt: "Fuori tempo di guida", damaged: "Danneggiato", otp: "OTP non disponibile", dog: "Non sicuro (cane)", locker: "Problema locker", weather: "Maltempo", resched: "Riprogrammato dal cliente", objMissing: "Oggetto mancante", otherR: "Altro", contacts: "Contatti", contactOpp: "Opportunità di contatto", contactMiss: "Contatti mancati", podSuccess: "POD riuscite", podOpp: "Opportunità POD", podBypass: "POD bypass", podRate: "Tasso POD", dcDpmo: "DC DPMO", delSuccess: "Consegne riuscite", noData: "nessuna riga per questa settimana (si raccoglie ogni giorno dopo il primo sync della settimana)", tabs: { AZ: "Azione in sospeso", REV: "In fase di revisione", PR: "Pronto per il pagamento", CO: "Completato" }, noAccess: "Il tuo ruolo non ha accesso a questa vista." },
   es: { station: "Estación", finance: "Finanzas", hours: "Horas", week: "Semanal", day: "Diario", source: "Amazon DSP Console · logistics.amazon.it", loading: "cargando…", error: "no se pudo cargar", none: "sin filas en el rango seleccionado",
     scorecard: "Scorecard de estación", published: "publicado", missing: "no publicado por Amazon", pending: "pendiente", overall: "Global", tier: "nivel", dcr: "DCR", dnr: "DNR DPMO", pod: "POD", cc: "Contact compliance", cdf: "CDF DPMO", dsc: "DSC DPMO", dvic: "DVIC", vsa: "VSA", delivered: "Entregados", dispatched: "Despachados", routes: "Rutas", rts: "RTS", rtsPct: "RTS %", scheduled: "planificadas", completed: "completadas",
     freshness: "Última importación", retrieved: "descargado", amazonUpdated: "Última actualización Amazon", noScorecard: "Scorecard aún no publicado para esta semana — Amazon lo publica unos días después del cierre de la semana.", dnrNote: "El DNR de DIT8 es el DNR DPMO AMZL de Amazon (por millón); no es el DNR % de Lighthouse de las estaciones SSD y no se comparan.",
     dailyTitle: "Entregados por día", dnrTitle: "DNR DPMO por día", date: "Fecha", weekCol: "Semana", status: "Estado", ledger: "Libro de facturas", invoiceWeek: "Sem. fact.", period: "Periodo de servicio", invoiceDate: "Fecha factura", amount: "Importe", paid: "Pagada el", expected: "Prevista", disputeDue: "Disputar antes de", total: "Total", byTab: "Por estado", lines: "líneas", summaryLines: "Líneas de factura (resumen)", detailLines: "Detalle diario", qty: "Cant.", unit: "Unitario", net: "Neto", tax: "IVA", noLines: "sin líneas extraídas (PDF no descargado o no legible)", recon: "Comprobación PDF", pdfTotal: "Total PDF", consoleAmount: "Importe consola", diff: "Diferencia", noPdf: "PDF no descargado",
     hoursTitle: "Horas de bloque planificadas (hojas de trabajo)", hoursNote: "Horas planificadas = suma de las duraciones planificadas de las rutas en las hojas de trabajo, por estado de la hoja. No son horas aprobadas: la aprobación y la exclusión del pago son hechos separados (ver «Escluso?» en el informe semanal); no se deducen horas de los importes facturados.", plannedH: "H plan.", notSuppH: "H plan. (no suprimidas)", clockedH: "H fichadas", suppressed: "suprimidas", wsStatus: "Estado de hojas de trabajo", submitted: "enviadas", completedWs: "completadas", disputed: "disputadas", unverified: "sin verificar",
-    billableTitle: "Bloques facturables por día (hojas de trabajo)", billableNote: "Validado con la factura W49: la cantidad facturada por tipo de bloque es el nº de órdenes de trabajo SUBMITTED no suprimidas de ese tipo de servicio y duración en el día; la cantidad de combustible es la suma de km reembolsables. Aquí no se calcula ningún importe.", svcType: "Tipo de servicio", block: "Bloque", billable: "Facturables", km: "Km reemb.", shipPlanned: "Envíos planif.", wsCheck: "Hojas de trabajo", wsMatch: "coincide", wsMismatch: "difiere", wsNa: "n/d", routesHdr: "Rutas (métricas)", wsDone: "Resumen de trabajo hechas / abiertas", rulesNote: "Columna Hojas de trabajo — validada con las facturas W49/W50: cantidad de bloques = órdenes de trabajo no suprimidas de ese tipo y duración; combustible = sus km reembolsables; AMZL Late Cancel = cancelaciones tardías del resumen diario (Σ = total del día); DSP Bonus Coverage = rutas completadas del día (Σ). El resto muestra n/d.", tabs: { AZ: "Acción pendiente", REV: "En revisión", PR: "Lista para pago", CO: "Completada" }, noAccess: "Tu rol no tiene acceso a esta vista." },
+    billableTitle: "Bloques facturables por día (hojas de trabajo)", billableNote: "Validado con la factura W49: la cantidad facturada por tipo de bloque es el nº de órdenes de trabajo SUBMITTED no suprimidas de ese tipo de servicio y duración en el día; la cantidad de combustible es la suma de km reembolsables. Aquí no se calcula ningún importe.", svcType: "Tipo de servicio", block: "Bloque", billable: "Facturables", km: "Km reemb.", shipPlanned: "Envíos planif.", wsCheck: "Hojas de trabajo", wsMatch: "coincide", wsMismatch: "difiere", wsNa: "n/d", routesHdr: "Rutas (métricas)", wsDone: "Resumen de trabajo hechas / abiertas", rulesNote: "Columna Hojas de trabajo — validada con las facturas W49/W50: cantidad de bloques = órdenes de trabajo no suprimidas de ese tipo y duración; combustible = sus km reembolsables; AMZL Late Cancel = cancelaciones tardías del resumen diario (Σ = total del día); DSP Bonus Coverage = rutas completadas del día (Σ). El resto muestra n/d.", overview: "Resumen (Amazon)", ovTitle: "Resumen de rendimiento", standing: "Posición global", finalTier: "nivel final", safetyCat: "Seguridad y cumplimiento", qualityCat: "Calidad", teamCat: "Equipo", score: "puntuación", lor: "Perdidos en ruta (LoR) DPMO", dscLong: "Condiciones de entrega correcta (DSC) DPMO", podLong: "Foto en la entrega (POD)", ccLong: "Cumplimiento de contacto (CC)", cdfLong: "Feedback del cliente sobre la entrega (CDF)", cdfDpmoLong: "CDF DPMO", dcrLong: "Tasa de finalización de entregas (DCR)", dnrLong: "Entregado no recibido (DNR) DPMO", dvicLong: "Cumplimiento DVIC", vsaLong: "Cumplimiento VSA", wow: "Semana a semana", drivers: "Conductores", driver: "Conductor", ce: "CE", prevWeek: "semana anterior", nextWeek: "semana siguiente", vsPrev: "vs semana anterior", driversRestricted: "Las filas por conductor sólo las ven los roles ops y admin.", noWeeks: "sin semanas con scorecard en el rango seleccionado", quality: "Calidad (Amazon)", qTitle: "Calidad", qSummary: "Resumen de métricas", qDeepDive: "Gráficos de métricas", ced: "Defecto de escalación del cliente (CED) DPMO", qOverview: "Panorámica", qDcr: "Tasa de finalización de entregas", qDnr: "Entregado no recibido", qPod: "Foto en la entrega", qCc: "Cumplimiento de contacto", dailyOf: "diario, semana", rtsReasons: "Motivos de devolución a estación", reason: "Motivo", rtsAll: "RTS (todos)", rtsCtrl: "RTS controlables", rtsExempt: "RTS exentos", rescued: "Rescatados", transferredOut: "Transferidos", bc: "Negocio cerrado", cu: "Cliente no disponible", anf: "Dirección no encontrada", nsl: "Sin lugar seguro", inacc: "Lugar inaccesible", oodt: "Fuera de tiempo de conducción", damaged: "Dañado", otp: "OTP no disponible", dog: "Inseguro (perro)", locker: "Problema de taquilla", weather: "Mal tiempo", resched: "Reprogramado por el cliente", objMissing: "Objeto ausente", otherR: "Otros", contacts: "Contactos", contactOpp: "Oportunidades de contacto", contactMiss: "Contactos fallidos", podSuccess: "POD correctas", podOpp: "Oportunidades POD", podBypass: "POD omitidas", podRate: "Tasa POD", dcDpmo: "DC DPMO", delSuccess: "Entregas correctas", noData: "sin filas para esta semana (se recogen a diario tras el primer sync de la semana)", tabs: { AZ: "Acción pendiente", REV: "En revisión", PR: "Lista para pago", CO: "Completada" }, noAccess: "Tu rol no tiene acceso a esta vista." },
 };
 const TAB_CODE = { "AZIONE IN SOSPESO": "AZ", "IN FASE DI REVISIONE": "REV", "PRONTO PER IL PAGAMENTO": "PR", "COMPLETATO": "CO" };
-const TIER = { FANTASTIC: ["#166534", "#dcfce7"], GREAT: ["#15803d", "#dcfce7"], FAIR: ["#b45309", "#fef3c7"], POOR: ["#b91c1c", "#fee2e2"] };
+const TIER = { FANTASTIC: ["#1d4ed8", "#dbeafe"], GREAT: ["#15803d", "#dcfce7"], FAIR: ["#b45309", "#fef3c7"], POOR: ["#b91c1c", "#fee2e2"] };
+const tierKey = t => (t || "").toString().toUpperCase();
 const F = "Arial, Helvetica, sans-serif";
 const LOC = { en: "en-GB", it: "it-IT", es: "es-ES" };
 
@@ -43,7 +44,7 @@ const td = { textAlign: "right", fontSize: 11, color: "#111827", padding: "6px 8
 const left = { textAlign: "left" };
 
 function Badge({ tier, label }) {
-  const [fg, bg] = TIER[tier] || ["#4b5563", "#f3f4f6"];
+  const [fg, bg] = TIER[tierKey(tier)] || ["#4b5563", "#f3f4f6"];
   return <span style={{ display: "inline-block", fontSize: 9, fontWeight: 700, color: fg, background: bg, borderRadius: 4, padding: "2px 6px", letterSpacing: 0.5, fontFamily: F }}>{label || tier || "—"}</span>;
 }
 function Avail({ a, c }) {
@@ -51,7 +52,7 @@ function Avail({ a, c }) {
   return <span style={{ fontSize: 9, fontWeight: 700, color: m[0], background: m[1], borderRadius: 4, padding: "2px 6px", fontFamily: F }}>{m[2]}</span>;
 }
 function Tile({ label, value, sub, tier, kpi }) {
-  const fg = TIER[tier]?.[0] || "#111827";
+  const fg = TIER[tierKey(tier)]?.[0] || "#111827";
   return (
     <div data-kpi={kpi} style={{ ...card, padding: "12px 14px", minWidth: 0 }}>
       <div style={{ fontSize: 8, color: "#6b7280", letterSpacing: 1.5, textTransform: "uppercase", fontFamily: F, marginBottom: 4 }}>{label}</div>
@@ -333,12 +334,269 @@ function HoursView({ station, rangeFrom, rangeTo, lang, c }) {
   );
 }
 
+// ── Riepilogo delle performance (réplica de la página «dsp_dashboard_overview» de la consola, semana a semana) ──
+const sign = v => (v > 0 ? "+" : "");
+function Delta({ cur, prev, pct, lowerBetter, lang }) {
+  if (cur == null || prev == null) return null;
+  const d = Number(cur) - Number(prev);
+  if (!d) return <span style={{ color: "#9ca3af" }}>=</span>;
+  const good = lowerBetter ? d < 0 : d > 0;
+  return <span style={{ color: good ? "#15803d" : "#b91c1c", fontWeight: 700 }}>{pct ? `${sign(d)}${(d * 100).toLocaleString(LOC[lang] || "en-GB", { maximumFractionDigits: 2 })} pt` : `${sign(d)}${num(d, lang, Number.isInteger(d) ? 0 : 2)}`}</span>;
+}
+function Metric({ label, value, tier, delta, kpi }) {
+  return (
+    <div data-kpi={kpi} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "7px 0", borderBottom: "1px solid #f3f4f6" }}>
+      <span style={{ fontSize: 11, color: "#374151", fontFamily: F }}>{label}</span>
+      <span style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: F, fontSize: 12, fontVariantNumeric: "tabular-nums" }}><span style={{ fontSize: 10, color: "#6b7280" }}>{delta}</span><b style={{ color: TIER[tierKey(tier)]?.[0] || "#111827" }}>{value}</b>{tier && <Badge tier={tier} />}</span>
+    </div>
+  );
+}
+function OverviewView({ station, rangeFrom, rangeTo, lang, c, isMobile, canDrivers }) {
+  const sc = useLoad(() => fetchScorecards(station, rangeFrom, rangeTo), [station, rangeFrom, rangeTo]);
+  const weeks = useMemo(() => (sc.data || []).filter(r => r.availability === "published"), [sc.data]);
+  const [sel, setSel] = useState(null);
+  const idx = Math.max(0, weeks.findIndex(w => w.year_week === sel));
+  const wk = weeks.length ? (weeks.find(w => w.year_week === sel) || weeks[weeks.length - 1]) : null;
+  const i = wk ? weeks.indexOf(wk) : -1;
+  const prev = i > 0 ? weeks[i - 1] : null;
+  const da = useLoad(() => wk && canDrivers ? fetchDaWeek(station, wk.year_week) : [], [station, wk && wk.year_week, canDrivers]);
+  const p = wk ? wk.payload || {} : {};
+  const pctv = v => pct(v, lang);
+  return (
+    <>
+      <Status st={sc} c={c} />
+      {sc.state === "ready" && !wk && <div style={{ ...card, ...note }}>{c.noWeeks}</div>}
+      {wk && (
+        <>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
+            <h3 style={{ ...h3, margin: 0, marginRight: 8 }}>{c.ovTitle} · {station}</h3>
+            <button className="dsp-pill" data-kpi="ov-prev" disabled={i <= 0} onClick={() => setSel(weeks[i - 1].year_week)} title={c.prevWeek} style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 6, padding: "4px 10px", cursor: i <= 0 ? "not-allowed" : "pointer", fontFamily: F, fontSize: 11, color: i <= 0 ? "#9ca3af" : "#111827" }}>◀</button>
+            <select data-kpi="ov-week" value={wk.year_week} onChange={e => setSel(e.target.value)} style={{ fontSize: 11, fontWeight: 700, fontFamily: F, padding: "5px 8px", borderRadius: 6, border: "1px solid #e5e7eb", background: "#ffffff" }}>
+              {weeks.map(w => <option key={w.year_week} value={w.year_week}>{w.year_week} · {dmy(weekStartIso(w.year_week))} – {dmy(weekEndIso(w.year_week))}</option>)}
+            </select>
+            <button className="dsp-pill" data-kpi="ov-next" disabled={i >= weeks.length - 1} onClick={() => setSel(weeks[i + 1].year_week)} title={c.nextWeek} style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 6, padding: "4px 10px", cursor: i >= weeks.length - 1 ? "not-allowed" : "pointer", fontFamily: F, fontSize: 11, color: i >= weeks.length - 1 ? "#9ca3af" : "#111827" }}>▶</button>
+            <span style={{ ...note, marginLeft: "auto" }}>{c.amazonUpdated}: {when(wk.source_last_updated, lang)}{prev ? ` · ${c.vsPrev}: ${prev.year_week}` : ""}</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.1fr 1fr 1fr 1fr", gap: 12, marginBottom: 12 }}>
+            <div data-kpi="ov-standing" style={{ ...card, background: "linear-gradient(135deg,#ffffff 0%,#f3f4f6 100%)" }}>
+              <div style={{ fontSize: 8, color: "#6b7280", letterSpacing: 1.5, textTransform: "uppercase", fontFamily: F }}>{c.standing} · {wk.year_week}</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 6 }}><span style={{ fontSize: 40, fontWeight: 800, color: TIER[tierKey(wk.overall_tier)]?.[0] || "#111827", fontFamily: F, lineHeight: 1 }}>{num(wk.overall_score, lang, 2)}</span><Badge tier={wk.overall_tier} /></div>
+              <div style={{ ...note, marginTop: 8 }}>{c.finalTier}: <b>{wk.final_tier || "—"}</b> · <Delta cur={wk.overall_score} prev={prev && prev.overall_score} lang={lang} /> {prev ? c.vsPrev : ""}</div>
+              <div style={{ ...note, marginTop: 6 }}>{c.delivered} <b>{num(wk.delivered, lang)}</b> / {c.dispatched} <b>{num(wk.dispatched, lang)}</b></div>
+            </div>
+            <div data-kpi="ov-safety" style={card}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h3 style={{ ...h3, margin: 0 }}>{c.safetyCat}</h3><Badge tier={wk.safety_tier} /></div>
+              <div style={{ fontSize: 22, fontWeight: 800, fontFamily: F, margin: "6px 0 4px" }}>{wk.safety_score == null ? "—" : num(wk.safety_score, lang, 2)} <span style={note}>{c.score}</span></div>
+              <Metric kpi="ov-dvic" label={c.dvicLong} value={wk.dvic_compliance == null ? "—" : `${num(wk.dvic_compliance, lang, 2)}%`} tier={wk.dvic_tier} delta={<Delta cur={wk.dvic_compliance} prev={prev && prev.dvic_compliance} lang={lang} />} />
+              <Metric kpi="ov-vsa" label={c.vsaLong} value={wk.vsa_score == null ? "—" : num(wk.vsa_score, lang)} delta={<Delta cur={wk.vsa_score} prev={prev && prev.vsa_score} lang={lang} />} />
+            </div>
+            <div data-kpi="ov-quality" style={card}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h3 style={{ ...h3, margin: 0 }}>{c.qualityCat}</h3><Badge tier={wk.quality_tier} /></div>
+              <div style={{ fontSize: 22, fontWeight: 800, fontFamily: F, margin: "6px 0 4px" }}>{wk.quality_score == null ? "—" : num(wk.quality_score, lang, 2)} <span style={note}>{c.score}{wk.quality_metric != null ? ` · ${num(wk.quality_metric, lang, 2)}` : ""}</span></div>
+              <Metric kpi="ov-dcr" label={c.dcrLong} value={pctv(wk.dcr)} tier={wk.dcr_tier} delta={<Delta cur={wk.dcr} prev={prev && prev.dcr} pct lang={lang} />} />
+              <Metric kpi="ov-dnr" label={c.dnrLong} value={num(wk.dnr_dpmo, lang)} tier={wk.dnr_dpmo_tier} delta={<Delta cur={wk.dnr_dpmo} prev={prev && prev.dnr_dpmo} lowerBetter lang={lang} />} />
+              <Metric kpi="ov-lor" label={c.lor} value={num(wk.ndnr_dpmo, lang)} tier={wk.ndnr_dpmo_tier} delta={<Delta cur={wk.ndnr_dpmo} prev={prev && prev.ndnr_dpmo} lowerBetter lang={lang} />} />
+              <Metric kpi="ov-dsc" label={c.dscLong} value={num(wk.dsc_dpmo, lang)} tier={wk.dsc_dpmo_tier} delta={<Delta cur={wk.dsc_dpmo} prev={prev && prev.dsc_dpmo} lowerBetter lang={lang} />} />
+              <Metric kpi="ov-pod" label={c.podLong} value={pctv(wk.pod)} tier={wk.pod_tier} delta={<Delta cur={wk.pod} prev={prev && prev.pod} pct lang={lang} />} />
+              <Metric kpi="ov-cc" label={c.ccLong} value={pctv(wk.cc)} tier={wk.cc_tier} delta={<Delta cur={wk.cc} prev={prev && prev.cc} pct lang={lang} />} />
+              <Metric kpi="ov-cdf" label={c.cdfLong} value={pctv(wk.customer_delivery_feedback)} tier={wk.customer_delivery_feedback_tier} delta={<Delta cur={wk.customer_delivery_feedback} prev={prev && prev.customer_delivery_feedback} pct lang={lang} />} />
+              <Metric kpi="ov-cdfdpmo" label={c.cdfDpmoLong} value={num(wk.cdf_dpmo, lang)} tier={wk.cdf_dpmo_tier} delta={<Delta cur={wk.cdf_dpmo} prev={prev && prev.cdf_dpmo} lowerBetter lang={lang} />} />
+            </div>
+            <div data-kpi="ov-team" style={card}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h3 style={{ ...h3, margin: 0 }}>{c.teamCat}</h3><Badge tier={wk.team_tier} /></div>
+              <div style={{ ...note, marginTop: 8 }}>{p.cf_team_category_tier ? `cf_team_category_tier: ${p.cf_team_category_tier}` : "—"}</div>
+            </div>
+          </div>
+          <div style={{ ...card, overflowX: "auto", marginBottom: 12 }}>
+            <h3 style={h3}>{c.wow} · {station}</h3>
+            <table data-kpi="ov-wow" style={{ borderCollapse: "collapse", width: "100%" }}>
+              <thead><tr><th style={{ ...th, ...left }}>{c.weekCol}</th><th style={th}>{c.overall}</th><th style={th}>{c.safetyCat}</th><th style={th}>{c.qualityCat}</th><th style={th}>DCR</th><th style={th}>DNR DPMO</th><th style={th}>LoR</th><th style={th}>DSC</th><th style={th}>POD</th><th style={th}>CC</th><th style={th}>CDF</th><th style={th}>CDF DPMO</th><th style={th}>DVIC</th><th style={th}>VSA</th><th style={th}>{c.delivered}</th><th style={th}>{c.dispatched}</th></tr></thead>
+              <tbody>{weeks.map(w => (
+                <tr key={w.year_week} data-week={w.year_week} onClick={() => setSel(w.year_week)} style={{ cursor: "pointer", background: w.year_week === wk.year_week ? "#fffbeb" : "transparent" }}>
+                  <td style={{ ...td, ...left }}><b>{w.year_week}</b></td>
+                  <td style={td}>{num(w.overall_score, lang, 2)} <Badge tier={w.overall_tier} /></td>
+                  <td style={td}>{w.safety_score == null ? "—" : num(w.safety_score, lang)} <Badge tier={w.safety_tier} /></td>
+                  <td style={td}>{w.quality_score == null ? "—" : num(w.quality_score, lang, 2)} <Badge tier={w.quality_tier} /></td>
+                  <td style={td}>{pctv(w.dcr)} <Badge tier={w.dcr_tier} /></td><td style={td}>{num(w.dnr_dpmo, lang)} <Badge tier={w.dnr_dpmo_tier} /></td><td style={td}>{num(w.ndnr_dpmo, lang)} <Badge tier={w.ndnr_dpmo_tier} /></td><td style={td}>{num(w.dsc_dpmo, lang)} <Badge tier={w.dsc_dpmo_tier} /></td>
+                  <td style={td}>{pctv(w.pod)} <Badge tier={w.pod_tier} /></td><td style={td}>{pctv(w.cc)} <Badge tier={w.cc_tier} /></td><td style={td}>{pctv(w.customer_delivery_feedback)} <Badge tier={w.customer_delivery_feedback_tier} /></td><td style={td}>{num(w.cdf_dpmo, lang)} <Badge tier={w.cdf_dpmo_tier} /></td>
+                  <td style={td}>{w.dvic_compliance == null ? "—" : `${num(w.dvic_compliance, lang, 2)}%`} <Badge tier={w.dvic_tier} /></td><td style={td}>{num(w.vsa_score, lang)}</td><td style={td}>{num(w.delivered, lang)}</td><td style={td}>{num(w.dispatched, lang)}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>
+          <div style={{ ...card, overflowX: "auto" }}>
+            <h3 style={h3}>{c.drivers} · {wk.year_week}</h3>
+            {!canDrivers ? <div style={note}>{c.driversRestricted}</div> : (
+              <>
+                <Status st={da} c={c} />
+                {da.state === "ready" && (!da.data.length ? <div style={note}>{c.none}</div> : (
+                  <table data-kpi="ov-drivers" style={{ borderCollapse: "collapse", width: "100%" }}>
+                    <thead><tr><th style={{ ...th, ...left }}>{c.driver}</th><th style={th}>{c.delivered}</th><th style={th}>{c.dispatched}</th><th style={th}>DCR</th><th style={th}>DNR</th><th style={th}>DNR DPMO</th><th style={th}>LoR</th><th style={th}>DSC</th><th style={th}>POD</th><th style={th}>CC</th><th style={th}>{c.ce}</th><th style={th}>CDF</th><th style={th}>CDF DPMO</th></tr></thead>
+                    <tbody>{da.data.map(r => (
+                      <tr key={r.transporter_id}><td style={{ ...td, ...left }}>{r.da_name || r.transporter_id}</td><td style={td}>{num(r.delivered, lang)}</td><td style={td}>{num(r.dispatched, lang)}</td><td style={td}>{pctv(r.dcr)}</td><td style={td}>{num(r.dnr, lang)}</td><td style={td}>{num(r.dnr_dpmo, lang)}</td><td style={td}>{num(r.ndnr_dpmo, lang)}</td><td style={td}>{num(r.dsc_dpmo, lang)}</td><td style={td}>{pctv(r.pod)}</td><td style={td}>{pctv(r.cc)}</td><td style={td}>{num(r.escalations_count, lang)}</td><td style={td}>{pctv(r.customer_delivery_feedback)}</td><td style={td}>{num(r.cdf_dpmo, lang)}</td></tr>))}</tbody>
+                  </table>
+                ))}
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+// ── Qualità (réplica de la página «dsp_quality», pestaña semanal): tiles + deep-dive Panoramica / DCR / DNR / POD / CC ──
+const RTS_FIELDS = [["rts_business_closed", "bc"], ["rts_customer_unavailable", "cu"], ["rts_address_not_found", "anf"], ["rts_no_secure_location", "nsl"], ["rts_inaccessible_delivery_location", "inacc"], ["rts_oodt", "oodt"], ["rts_damaged", "damaged"], ["rts_otp_not_available", "otp"], ["rts_unsafe_due_to_dog", "dog"], ["rts_locker_issue", "locker"], ["rts_bad_weather", "weather"], ["rts_rescheduled_by_customer", "resched"], ["rts_object_missing", "objMissing"], ["rts_other_category", "otherR"]];
+function MiniChart({ title, data, dataKey, kind, lang, fmt, color = "#2563eb" }) {
+  const rows = data.map(d => ({ ...d, label: d.service_date.slice(8, 10) + "/" + d.service_date.slice(5, 7) }));
+  const f = v => (fmt === "pct" ? pct(v, lang) : num(v, lang));
+  const has = rows.some(r => r[dataKey] != null);
+  return (
+    <div style={{ ...card, padding: 12 }}>
+      <div style={{ fontSize: 9, fontWeight: 700, color: "#374151", letterSpacing: 0.5, textTransform: "uppercase", fontFamily: F, marginBottom: 4 }}>{title}</div>
+      {!has ? <div style={{ ...note, height: 130, display: "flex", alignItems: "center", justifyContent: "center" }}>—</div> : (
+      <ResponsiveContainer width="100%" height={130}>
+        {kind === "bar" ? (
+          <BarChart data={rows} margin={{ top: 4, right: 6, left: -18, bottom: 0 }} barCategoryGap={2}><CartesianGrid vertical={false} stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 9, fill: "#6b7280" }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 9, fill: "#6b7280" }} axisLine={false} tickLine={false} tickFormatter={v => fmt === "pct" ? Math.round(v * 100) + "%" : v} /><Tooltip cursor={{ fill: "#f3f4f6" }} contentStyle={{ fontSize: 10, fontFamily: F }} formatter={v => [f(v), title]} /><Bar dataKey={dataKey} fill={color} radius={[4, 4, 0, 0]} maxBarSize={22} /></BarChart>
+        ) : (
+          <LineChart data={rows} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}><CartesianGrid vertical={false} stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 9, fill: "#6b7280" }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 9, fill: "#6b7280" }} axisLine={false} tickLine={false} domain={fmt === "pct" ? [dMin => Math.max(0, Math.floor(dMin * 20) / 20), 1] : ["auto", "auto"]} tickFormatter={v => fmt === "pct" ? Math.round(v * 100) + "%" : v} /><Tooltip contentStyle={{ fontSize: 10, fontFamily: F }} formatter={v => [f(v), title]} /><Line type="monotone" dataKey={dataKey} stroke={color} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls={false} /></LineChart>
+        )}
+      </ResponsiveContainer>)}
+    </div>
+  );
+}
+function QualityView({ station, rangeFrom, rangeTo, lang, c, isMobile, canDrivers }) {
+  const sc = useLoad(() => fetchScorecards(station, rangeFrom, rangeTo), [station, rangeFrom, rangeTo]);
+  const weeks = useMemo(() => (sc.data || []).filter(r => r.availability === "published"), [sc.data]);
+  const [sel, setSel] = useState(null);
+  const wk = weeks.length ? (weeks.find(w => w.year_week === sel) || weeks[weeks.length - 1]) : null;
+  const i = wk ? weeks.indexOf(wk) : -1;
+  const [dd, setDd] = useState("overview");
+  const from = wk ? weekStartIso(wk.year_week) : null, to = wk ? weekEndIso(wk.year_week) : null;
+  const qd = useLoad(() => wk ? fetchQualityDays(station, from, to) : [], [station, wk && wk.year_week]);
+  const rts = useLoad(() => wk ? fetchRtsDays(station, from, to) : [], [station, wk && wk.year_week]);
+  const met = useLoad(() => wk ? fetchStationDays(station, from, to) : [], [station, wk && wk.year_week]);
+  const da = useLoad(() => wk && canDrivers ? fetchDaWeek(station, wk.year_week) : [], [station, wk && wk.year_week, canDrivers]);
+  const daRts = useLoad(() => wk && canDrivers && dd === "dcr" ? fetchPerfRows(station, "da_dsp_weekly_rts_deep_dive", wk.year_week) : [], [station, wk && wk.year_week, canDrivers, dd]);
+  const daSupp = useLoad(() => wk && canDrivers && dd === "pod" ? fetchPerfRows(station, "da_dsp_station_weekly_supplemental_quality", wk.year_week) : [], [station, wk && wk.year_week, canDrivers, dd]);
+  const days = qd.data || [], rtsDays = rts.data || [], metDays = met.data || [];
+  const sumR = f => rtsDays.reduce((s, r) => s + Number(r[f] || 0), 0);
+  const tabs = [["overview", c.qOverview], ["dcr", c.qDcr], ["dnr", c.qDnr], ["pod", c.qPod], ["cc", c.qCc]];
+  const drvTable = (rows, cols, kpi) => !canDrivers ? <div style={note}>{c.driversRestricted}</div> : !rows.length ? <div style={note}>{c.none}</div> : (
+    <table data-kpi={kpi} style={{ borderCollapse: "collapse", width: "100%" }}>
+      <thead><tr>{cols.map(([k, l, t]) => <th key={k} style={k === "da_name" ? { ...th, ...left } : th}>{l}</th>)}</tr></thead>
+      <tbody>{rows.map((r, j) => <tr key={j}>{cols.map(([k, l, t]) => <td key={k} style={k === "da_name" ? { ...td, ...left } : td}>{k === "da_name" ? (r[k] || r.transporter_id || r.row_key) : t === "pct" ? pct(r[k], lang) : num(r[k], lang)}</td>)}</tr>)}</tbody>
+    </table>);
+  const payloadRows = res => (res.data || []).map(x => ({ ...x.payload, row_key: x.row_key }));
+  return (
+    <>
+      <Status st={sc} c={c} />
+      {sc.state === "ready" && !wk && <div style={{ ...card, ...note }}>{c.noWeeks}</div>}
+      {wk && (
+        <>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
+            <h3 style={{ ...h3, margin: 0, marginRight: 8 }}>{c.qTitle} · {station}</h3>
+            <button className="dsp-pill" data-kpi="q-prev" disabled={i <= 0} onClick={() => setSel(weeks[i - 1].year_week)} style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 6, padding: "4px 10px", cursor: i <= 0 ? "not-allowed" : "pointer", fontFamily: F, fontSize: 11, color: i <= 0 ? "#9ca3af" : "#111827" }}>◀</button>
+            <select data-kpi="q-week" value={wk.year_week} onChange={e => setSel(e.target.value)} style={{ fontSize: 11, fontWeight: 700, fontFamily: F, padding: "5px 8px", borderRadius: 6, border: "1px solid #e5e7eb", background: "#ffffff" }}>
+              {weeks.map(w => <option key={w.year_week} value={w.year_week}>{w.year_week} · {dmy(weekStartIso(w.year_week))} – {dmy(weekEndIso(w.year_week))}</option>)}
+            </select>
+            <button className="dsp-pill" data-kpi="q-next" disabled={i >= weeks.length - 1} onClick={() => setSel(weeks[i + 1].year_week)} style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 6, padding: "4px 10px", cursor: i >= weeks.length - 1 ? "not-allowed" : "pointer", fontFamily: F, fontSize: 11, color: i >= weeks.length - 1 ? "#9ca3af" : "#111827" }}>▶</button>
+            <span style={{ ...note, marginLeft: "auto" }}>{c.amazonUpdated}: {when(wk.source_last_updated, lang)}</span>
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <h3 style={h3}>{c.qSummary} · {wk.year_week}</h3>
+            <div data-kpi="q-tiles" style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: 8 }}>
+              <Tile kpi="q-dcr" label={c.dcrLong} value={pct(wk.dcr, lang)} tier={wk.dcr_tier} />
+              <Tile kpi="q-dnr" label={c.dnrLong} value={num(wk.dnr_dpmo, lang)} tier={wk.dnr_dpmo_tier} />
+              <Tile kpi="q-dsc" label={c.dscLong} value={num(wk.dsc_dpmo, lang)} tier={wk.dsc_dpmo_tier} />
+              <Tile kpi="q-lor" label={c.lor} value={num(wk.ndnr_dpmo, lang)} tier={wk.ndnr_dpmo_tier} />
+              <Tile kpi="q-cdf" label={c.cdfDpmoLong} value={num(wk.cdf_dpmo, lang)} tier={wk.cdf_dpmo_tier} sub={`${c.cdfLong}: ${pct(wk.customer_delivery_feedback, lang)}`} />
+              <Tile kpi="q-ced" label={c.ced} value={wk.payload && wk.payload.ced_dpmo != null ? num(wk.payload.ced_dpmo, lang) : "—"} />
+              <Tile kpi="q-pod" label={c.podLong} value={pct(wk.pod, lang)} tier={wk.pod_tier} />
+              <Tile kpi="q-cc" label={c.ccLong} value={pct(wk.cc, lang)} tier={wk.cc_tier} />
+            </div>
+          </div>
+          <div style={{ ...card }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 10 }}>
+              <h3 style={{ ...h3, margin: 0 }}>{c.qDeepDive}</h3>
+              <div role="group" style={{ display: "flex", gap: 2, background: "#f3f4f6", border: "1px solid #e5e7eb", borderRadius: 6, padding: 2 }}>
+                {tabs.map(([k, l]) => <button key={k} className="dsp-pill" data-dd={k} aria-pressed={dd === k} onClick={() => setDd(k)} style={{ background: dd === k ? "#ffffff" : "transparent", border: dd === k ? "1px solid #e5e7eb" : "1px solid transparent", color: "#111827", borderRadius: 4, padding: "4px 10px", cursor: "pointer", fontSize: 9, fontWeight: 700, fontFamily: F }}>{l}</button>)}
+              </div>
+              <span style={note}>{c.dailyOf} {wk.year_week}</span>
+            </div>
+            <Status st={qd} c={c} /><Status st={met} c={c} />
+            {qd.state === "ready" && met.state === "ready" && (
+              <>
+                {dd === "overview" && (<>
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap: 10, marginBottom: 12 }}>
+                    <MiniChart title={c.dcrLong} data={days} dataKey="dcr" kind="line" fmt="pct" lang={lang} />
+                    <MiniChart title={c.delivered} data={metDays} dataKey="delivered" kind="bar" lang={lang} />
+                    <MiniChart title={c.dispatched} data={metDays} dataKey="dispatched" kind="bar" lang={lang} color="#9ca3af" />
+                  </div>
+                  {drvTable(da.data || [], [["da_name", c.driver], ["delivered", c.delivered], ["dcr", "DCR", "pct"], ["dnr_dpmo", "DNR DPMO"], ["dsc_dpmo", "DSC"], ["ndnr_dpmo", "LoR"], ["pod", "POD", "pct"], ["cc", "CC", "pct"], ["escalations_count", c.ce], ["cdf_dpmo", "CDF DPMO"], ["dnr", "DNR"]], "q-drv-overview")}
+                </>)}
+                {dd === "dcr" && (<>
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap: 10, marginBottom: 12 }}>
+                    <MiniChart title={c.dcrLong} data={days} dataKey="dcr" kind="line" fmt="pct" lang={lang} />
+                    <MiniChart title={c.dcDpmo} data={days} dataKey="dc_dpmo" kind="line" lang={lang} color="#d97706" />
+                    <MiniChart title={c.rtsAll} data={rtsDays} dataKey="rts_all" kind="bar" lang={lang} color="#dc2626" />
+                  </div>
+                  <div style={{ overflowX: "auto", marginBottom: 12 }}>
+                    <div style={{ ...note, fontWeight: 700, marginBottom: 4 }}>{c.rtsReasons}</div>
+                    {!rtsDays.length ? <div style={note}>{c.noData}</div> : (
+                      <table data-kpi="q-rts" style={{ borderCollapse: "collapse", width: "100%" }}>
+                        <thead><tr><th style={{ ...th, ...left }}>{c.reason}</th>{rtsDays.map(d => <th key={d.service_date} style={th}>{d.service_date.slice(8, 10)}/{d.service_date.slice(5, 7)}</th>)}<th style={th}>{c.total}</th></tr></thead>
+                        <tbody>
+                          {[["rts_all", c.rtsAll], ["rts_all_controllable", c.rtsCtrl], ["rts_all_exempted", c.rtsExempt], ["rescued_pkgs", c.rescued], ["transferred_out", c.transferredOut], ...RTS_FIELDS.map(([f, k]) => [f, c[k]])].map(([f, l]) => (
+                            <tr key={f} style={f.startsWith("rts_all") ? { background: "#fafafa" } : undefined}><td style={{ ...td, ...left, fontWeight: f === "rts_all" ? 700 : 400 }}>{l}</td>{rtsDays.map(d => <td key={d.service_date} style={td}>{num(d[f], lang)}</td>)}<td style={{ ...td, fontWeight: 700 }}>{num(sumR(f), lang)}</td></tr>))}
+                        </tbody>
+                      </table>)}
+                  </div>
+                  <div style={{ ...note, fontWeight: 700, marginBottom: 4 }}>{c.drivers} · RTS</div>
+                  <Status st={daRts} c={c} />
+                  <div style={{ overflowX: "auto" }}>{drvTable(payloadRows(daRts), [["da_name", c.driver], ["delivery_success", c.delSuccess, "pct"], ["dc_dpmo", c.dcDpmo], ["delivered", c.delivered], ["dispatched", c.dispatched], ["rts_all", c.rtsAll], ["rts_all_controllable", c.rtsCtrl], ["rescued_pkgs", c.rescued], ["rts_all_exempted", c.rtsExempt], ["rts_business_closed", c.bc], ["rts_customer_unavailable", c.cu], ["rts_address_not_found", c.anf], ["rts_no_secure_location", c.nsl], ["rts_inaccessible_delivery_location", c.inacc], ["rts_oodt", c.oodt], ["rts_damaged", c.damaged], ["rts_other_category", c.otherR]], "q-drv-rts")}</div>
+                </>)}
+                {dd === "dnr" && (<>
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2,1fr)", gap: 10, marginBottom: 12 }}>
+                    <MiniChart title={c.qDnr} data={metDays} dataKey="dnr" kind="bar" lang={lang} color="#dc2626" />
+                    <MiniChart title={c.dnrLong} data={metDays} dataKey="dnr_dpmo" kind="line" lang={lang} color="#dc2626" />
+                  </div>
+                  {drvTable([...(da.data || [])].sort((a, b) => Number(b.dnr || 0) - Number(a.dnr || 0)), [["da_name", c.driver], ["dnr", "DNR"], ["dnr_dpmo", "DNR DPMO"], ["delivered", c.delivered]], "q-drv-dnr")}
+                </>)}
+                {dd === "pod" && (<>
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4,1fr)", gap: 10, marginBottom: 12 }}>
+                    <MiniChart title={c.podRate} data={metDays} dataKey="pod_success_rate" kind="line" fmt="pct" lang={lang} />
+                    <MiniChart title={c.podSuccess} data={metDays} dataKey="pod_success" kind="bar" lang={lang} />
+                    <MiniChart title={c.podOpp} data={metDays} dataKey="pod_opportunity" kind="bar" lang={lang} color="#9ca3af" />
+                    <MiniChart title={c.podBypass} data={metDays} dataKey="pod_bypass" kind="bar" lang={lang} color="#d97706" />
+                  </div>
+                  <Status st={daSupp} c={c} />
+                  {drvTable(payloadRows(daSupp).sort((a, b) => Number(a.pod_success_rate || 0) - Number(b.pod_success_rate || 0)), [["da_name", c.driver], ["pod_success_rate", c.podRate, "pct"], ["pod_success", c.podSuccess], ["pod_opportunity", c.podOpp]], "q-drv-pod")}
+                </>)}
+                {dd === "cc" && (<>
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4,1fr)", gap: 10, marginBottom: 12 }}>
+                    <MiniChart title={c.ccLong} data={days} dataKey="cc" kind="line" fmt="pct" lang={lang} />
+                    <MiniChart title={c.contacts} data={days} dataKey="contacts" kind="bar" lang={lang} />
+                    <MiniChart title={c.contactOpp} data={days} dataKey="contact_opportunity" kind="bar" lang={lang} color="#9ca3af" />
+                    <MiniChart title={c.contactMiss} data={days} dataKey="contact_miss" kind="bar" lang={lang} color="#dc2626" />
+                  </div>
+                  {drvTable([...(da.data || [])].sort((a, b) => Number(a.cc || 0) - Number(b.cc || 0)), [["da_name", c.driver], ["cc", "CC", "pct"], ["delivered", c.delivered]], "q-drv-cc")}
+                </>)}
+                {!days.length && !metDays.length && <div style={{ ...note, marginTop: 8 }}>{c.noData}</div>}
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 export default function ConsoleTab({ profile, stations, station, setStation, rangeFrom, rangeTo, lang, isMobile }) {
   const c = CT[lang] || CT.en;
-  const [sub, setSub] = useState("station");
-  const canFin = roleAllows(profile, "finance"), canHrs = roleAllows(profile, "finance", "ops");
-  const subs = [["station", c.station], canFin && ["finance", c.finance], canHrs && ["hours", c.hours]].filter(Boolean);
-  const active = subs.some(s => s[0] === sub) ? sub : "station";
+  const [sub, setSub] = useState("overview");
+  const canFin = roleAllows(profile, "finance"), canHrs = roleAllows(profile, "finance", "ops"), canDrivers = roleAllows(profile, "ops");
+  const subs = [["overview", c.overview], ["quality", c.quality], ["station", c.station], canFin && ["finance", c.finance], canHrs && ["hours", c.hours]].filter(Boolean);
+  const active = subs.some(s => s[0] === sub) ? sub : "overview";
   if (!rangeFrom || !rangeTo) return <div style={{ ...card, ...note }}>{c.none}</div>;
   return (
     <div data-view="console">
@@ -351,6 +609,8 @@ export default function ConsoleTab({ profile, stations, station, setStation, ran
         </div>
         <span style={{ ...note, marginLeft: isMobile ? 0 : "auto" }}>{c.source}</span>
       </div>
+      {active === "overview" && <OverviewView station={station} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} c={c} isMobile={isMobile} canDrivers={canDrivers} />}
+      {active === "quality" && <QualityView station={station} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} c={c} isMobile={isMobile} canDrivers={canDrivers} />}
       {active === "station" && <StationView station={station} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} c={c} isMobile={isMobile} />}
       {active === "finance" && (canFin ? <FinanceView station={station} lang={lang} c={c} /> : <div style={note}>{c.noAccess}</div>)}
       {active === "hours" && (canHrs ? <HoursView station={station} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} c={c} /> : <div style={note}>{c.noAccess}</div>)}

@@ -23,7 +23,7 @@ from .artifacts import ArtifactStore, content_hash
 from .sources import performance, home, harmony, invoices
 
 log = logging.getLogger("dspc")
-ALL_SOURCES = ["scorecard", "da", "weekly", "daily", "work", "snapshots", "harmony_status", "worksheets", "weekly_zip", "invoices", "manifest"]
+ALL_SOURCES = ["scorecard", "da", "weekly", "daily", "quality", "work", "snapshots", "harmony_status", "worksheets", "weekly_zip", "invoices", "manifest"]
 
 
 def _run_dir(settings, run_id):
@@ -162,6 +162,14 @@ def collect(settings, station, k_from, k_to, sources, run_id, store, run_dir, wi
         if "daily" in sources:
             rows = performance.fetch_daily(s, store, station, settings.dsp_code, d_from, d_to)
             counts["station_metrics_daily"] = _write_rows(run_dir, "station_metrics_daily", performance.supplemental_rows(station, rows, "day", retrieved_at=now))
+        if "quality" in sources:
+            # página Qualità: calidad diaria de estación, motivos RTS, deep-dive por conductor (RLS ops) → dsp.perf_rows
+            prog = (st.get("program") or "AMZL").split(",")[0]
+            qs = performance.fetch_quality_sets(s, store, station, settings.dsp_code, k_from, k_to, d_from, d_to, program=prog)
+            n = 0
+            for ds, info in qs.items():
+                n += _write_rows(run_dir, "perf_rows", performance.perf_rows(station, ds, info["grain"], info["rows"], per_da=info["per_da"], retrieved_at=now))
+            counts["perf_rows"] = n
         if "work" in sources:
             rows = home.fetch_work_summaries(s, store, station, dsp_id, sa, d_from, d_to)
             counts["work_summaries_daily"] = _write_rows(run_dir, "work_summaries_daily", home.work_summary_rows(station, rows, retrieved_at=now))
@@ -249,6 +257,16 @@ def _period_contains(period_key, key):
 def _link_artifacts(table, rows, index, art_ids):
     """Rellena artifact_id en cada fila a partir del índice de artefactos (source_key + periodo) → trazabilidad fila ↔ respuesta cruda."""
     spec = ARTIFACT_OF.get(table)
+    if table == "perf_rows" and index and art_ids:
+        # cada fila sabe su dataset → artefacto performance.<dataset> cuyo periodo la cubre
+        n = 0
+        for r in rows:
+            r.pop("artifact_id", None)
+            key = r.get("period_key") if r.get("grain") == "week" else r.get("service_date")
+            for rec in index:
+                if rec["source_key"] == f"performance.{r['dataset']}" and rec.get("outcome") in ("ok", "empty") and rec["sha256"] in art_ids and rec.get("station") in (None, r.get("station")) and _period_contains(rec.get("period_key"), key):
+                    r["artifact_id"] = art_ids[rec["sha256"]]; n += 1; break
+        return n
     if not spec or not index or not art_ids:
         for r in rows:
             r.pop("artifact_id", None)
@@ -292,7 +310,7 @@ def load_run(settings, run_dir, command="load", args=None):
         if meta.get("from") and meta.get("to"):
             y0, w0 = parse_week_key(meta["from"]); y1, w1 = parse_week_key(meta["to"])
             sb.rpc("fill_weeks", {"from_date": iso(week_range(y0, w0)[0]), "to_date": iso(week_range(y1, w1)[1] + dt.timedelta(days=7))})
-        order = ["station_metrics_weekly", "station_metrics_daily", "station_week_scorecard", "da_week_metrics", "work_summaries_daily", "operational_snapshots",
+        order = ["station_metrics_weekly", "station_metrics_daily", "station_week_scorecard", "da_week_metrics", "perf_rows", "work_summaries_daily", "operational_snapshots",
                  "worksheet_status_daily", "worksheet_routes", "worksheet_route_executions", "worksheet_items", "harmony_weekly_files", "invoices", "invoice_status_observations", "invoice_documents", "invoice_lines"]
         for table in order:
             p = run_dir / "rows" / f"{table}.jsonl"

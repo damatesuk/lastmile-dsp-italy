@@ -71,6 +71,10 @@ def build_run(run_root: Path):
     synth.append({"work_order_id": "2026-12-03-synthetic-sup", "station": "DIT8", "service_date": "2026-12-03", "year_week": "2026-W49", "worksheet_id": "ws-synth", "version": 1, "route_code": "SX", "service_type_id": "st",
                   "service_type_name": "Multi-Use", "shipments_planned": 10, "planned_duration": "PT3H", "planned_minutes": 180, "distance_planned_km": 40, "reimbursable_km": 40, "status": "SUBMITTED", "suppressed": True, "payload": {"synthetic": True}, "content_hash": "synth-sup", "retrieved_at": now})
     cli._write_rows(run_dir, "worksheet_routes", routes + synth)
+    # conductores sintéticos W50 (la tabla real está restringida a ops/admin; aquí sólo para probar la vista)
+    cli._write_rows(run_dir, "da_week_metrics", [
+        {"station": "DIT8", "year_week": "2026-W50", "transporter_id": "ATESTTRANSPORTER1", "da_name": "Driver One", "delivered": 134, "dispatched": 137, "dnr": 1, "dnr_dpmo": 7463, "ndnr_dpmo": 0, "dcr": 0.9781, "pod": 1, "cc": 1, "cdf_dpmo": 7463, "customer_delivery_feedback": 0.8049, "dsc_dpmo": 7463, "escalations_count": 0, "payload": {"synthetic": True}, "content_hash": "da-1", "retrieved_at": now},
+        {"station": "DIT8", "year_week": "2026-W50", "transporter_id": "ATESTTRANSPORTER2", "da_name": "Driver Two", "delivered": 98, "dispatched": 110, "dnr": 0, "dnr_dpmo": 0, "ndnr_dpmo": 0, "dcr": 0.8909, "pod": 0.95, "cc": 0.9, "cdf_dpmo": 0, "customer_delivery_feedback": 0.7, "dsc_dpmo": 0, "escalations_count": 1, "payload": {"synthetic": True}, "content_hash": "da-2", "retrieved_at": now}])
     cli._write_rows(run_dir, "worksheet_route_executions", execs)
     members = parsing.read_weekly_zip(zip_body)
     cli._write_rows(run_dir, "harmony_weekly_files", harmony.weekly_file_rows("DIT8", members, retrieved_at=now))
@@ -98,6 +102,20 @@ def build_run(run_root: Path):
                                 "unverified": c.get("unverified"), "completed": c.get("completed"), "submitted": c.get("submitted"),
                                 "disputed": c.get("disputed"), "dispute_resolved": c.get("disputeResolved"), "payload": c, "content_hash": hashlib.sha256(json.dumps(c, sort_keys=True).encode()).hexdigest()})
     cli._write_rows(run_dir, "worksheet_status_daily", status_rows)
+    # página Qualità (sintético, nombres de campo del pageConfig dsp_quality): calidad diaria, motivos RTS, deep-dive RTS y suplemental por conductor (W50)
+    qrows, rrows = [], []
+    for k in range(7):
+        d = (dt.date(2026, 12, 6) + dt.timedelta(days=k)).isoformat()
+        qrows.append({"data_date": d, "dcr_metric": round(0.86 + k * 0.01, 4), "dnr": 3 + k, "dnr_dpmo_metric": 5000 + k * 100, "dc_dpmo": 30000 - k * 1000, "cc_metric": round(0.95 + k * 0.005, 4), "contacts": 40 + k, "contact_opportunity": 42 + k, "contact_miss": 2, "pod_metric": 0.98, "delivered": 600 + k * 10, "dispatched": 660 + k * 10, "last_updated_time": "2026-12-16T05:00:00Z"})
+        rrows.append({"data_date": d, "rts_all": 60 - k, "rts_all_controllable": 20, "rts_all_exempted": 5, "rescued_pkgs": 1, "transferred_out": 2, "rts_business_closed": 10, "rts_customer_unavailable": 25 - k, "rts_address_not_found": 8, "rts_no_secure_location": 6, "rts_inaccessible_delivery_location": 3, "rts_oodt": 4, "rts_damaged": 1, "rts_otp_not_available": 0, "rts_unsafe_due_to_dog": 0, "rts_locker_issue": 1, "rts_bad_weather": 0, "rts_rescheduled_by_customer": 2, "rts_object_missing": 0, "rts_other_category": 0, "last_updated_time": "2026-12-16T05:00:00Z"})
+    cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "dsp_station_daily_quality", "day", qrows, retrieved_at=now))
+    cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "dsp_daily_rts", "day", rrows, retrieved_at=now))
+    cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", [
+        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER1", "da_name": "Driver One", "delivery_success": 0.9781, "dc_dpmo": 21900, "delivered": 134, "dispatched": 137, "rts_all": 3, "rts_all_controllable": 1, "rescued_pkgs": 0, "rts_all_exempted": 0, "rts_business_closed": 1, "rts_customer_unavailable": 2, "rts_address_not_found": 0, "rts_no_secure_location": 0, "rts_inaccessible_delivery_location": 0, "rts_oodt": 0, "rts_damaged": 0, "rts_other_category": 0},
+        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER2", "da_name": "Driver Two", "delivery_success": 0.8909, "dc_dpmo": 109000, "delivered": 98, "dispatched": 110, "rts_all": 12, "rts_all_controllable": 9, "rescued_pkgs": 1, "rts_all_exempted": 2, "rts_business_closed": 2, "rts_customer_unavailable": 7, "rts_address_not_found": 3, "rts_no_secure_location": 0, "rts_inaccessible_delivery_location": 0, "rts_oodt": 0, "rts_damaged": 0, "rts_other_category": 0}], per_da=True, retrieved_at=now))
+    cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "da_dsp_station_weekly_supplemental_quality", "week", [
+        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER1", "da_name": "Driver One", "pod_success_rate": 1.0, "pod_success": 40, "pod_opportunity": 40, "delivery_success": 0.9781},
+        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER2", "da_name": "Driver Two", "pod_success_rate": 0.95, "pod_success": 19, "pod_opportunity": 20, "delivery_success": 0.8909}], per_da=True, retrieved_at=now))
     idx = store.flush_index()
     (run_dir / "collect.json").write_text(json.dumps({"station": "DIT8", "from": "2026-W50", "to": "2026-W52", "sources": ["replay"], "artifacts_index": str(idx), "finished_at": now}, indent=1))
     return run_dir

@@ -20,6 +20,7 @@ KEYS = {
     "worksheet_status_daily": "station,service_date,provider_id", "worksheet_routes": "work_order_id",
     "worksheet_route_executions": "work_order_id,executing_provider_id", "harmony_weekly_files": "station,week_sunday,member,line_no",
     "worksheet_items": "station,service_date,worksheet_id,item_type,service_type_id",
+    "perf_rows": "station,dataset,period_key,row_key",
     "invoices": "batch_id", "invoice_status_observations": "batch_id,observed_at", "invoice_documents": "batch_id,draft_invoice_number",
     "invoice_lines": "batch_id,draft_invoice_number,section,line_no",
 }
