@@ -106,13 +106,20 @@ def build_run(run_root: Path):
     qrows, rrows = [], []
     for k in range(7):
         d = (dt.date(2026, 12, 6) + dt.timedelta(days=k)).isoformat()
-        qrows.append({"data_date": d, "dcr_metric": round(0.86 + k * 0.01, 4), "dnr": 3 + k, "dnr_dpmo_metric": 5000 + k * 100, "dc_dpmo": 30000 - k * 1000, "cc_metric": round(0.95 + k * 0.005, 4), "contacts": 40 + k, "contact_opportunity": 42 + k, "contact_miss": 2, "pod_metric": 0.98, "delivered": 600 + k * 10, "dispatched": 660 + k * 10, "last_updated_time": "2026-12-16T05:00:00Z"})
-        rrows.append({"data_date": d, "rts_all": 60 - k, "rts_all_controllable": 20, "rts_all_exempted": 5, "rescued_pkgs": 1, "transferred_out": 2, "rts_business_closed": 10, "rts_customer_unavailable": 25 - k, "rts_address_not_found": 8, "rts_no_secure_location": 6, "rts_inaccessible_delivery_location": 3, "rts_oodt": 4, "rts_damaged": 1, "rts_otp_not_available": 0, "rts_unsafe_due_to_dog": 0, "rts_locker_issue": 1, "rts_bad_weather": 0, "rts_rescheduled_by_customer": 2, "rts_object_missing": 0, "rts_other_category": 0, "last_updated_time": "2026-12-16T05:00:00Z"})
+        qrows.append({"data_date": d, "dcr_metric": round(0.86 + k * 0.01, 4), "dnr_count": 3 + k, "dnr_dpmo_metric": 5000 + k * 100, "cc_metric": round(0.95 + k * 0.005, 4), "contacts": 40 + k, "contact_opportunity": 42 + k, "contact_miss": 2, "pod_metric": 0.98, "delivered_count": 600 + k * 10, "dispatched_count": 660 + k * 10, "last_updated_time": "2026-12-16T05:00:00Z"})
+        rrows.append({"data_date": d, "rts_all": 60 - k, "rts_all_controllable": 20, "rts_all_exempted": 5, "rts_business_closed": 10, "rts_customer_unavailable": 25 - k, "rts_address_not_found": 8, "rts_no_secure_location": 6, "rts_inaccessible_delivery_location": 3, "rts_oodt": 4, "rts_damaged": 1, "rts_otp_not_available": 0, "rts_unsafe_due_to_dog": 0, "rts_locker_issue": 1, "rts_bad_weather": 0, "rts_rescheduled_by_customer": 2, "rts_object_missing": 0, "rts_other_category": 0, "last_updated_time": "2026-12-16T05:00:00Z"})
     cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "dsp_station_daily_quality", "day", qrows, retrieved_at=now))
     cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "dsp_daily_rts", "day", rrows, retrieved_at=now))
-    cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", [
-        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER1", "da_name": "Driver One", "delivery_success": 0.9781, "dc_dpmo": 21900, "delivered": 134, "dispatched": 137, "rts_all": 3, "rts_all_controllable": 1, "rescued_pkgs": 0, "rts_all_exempted": 0, "rts_business_closed": 1, "rts_customer_unavailable": 2, "rts_address_not_found": 0, "rts_no_secure_location": 0, "rts_inaccessible_delivery_location": 0, "rts_oodt": 0, "rts_damaged": 0, "rts_other_category": 0},
-        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER2", "da_name": "Driver Two", "delivery_success": 0.8909, "dc_dpmo": 109000, "delivered": 98, "dispatched": 110, "rts_all": 12, "rts_all_controllable": 9, "rescued_pkgs": 1, "rts_all_exempted": 2, "rts_business_closed": 2, "rts_customer_unavailable": 7, "rts_address_not_found": 3, "rts_no_secure_location": 0, "rts_inaccessible_delivery_location": 0, "rts_oodt": 0, "rts_damaged": 0, "rts_other_category": 0}], per_da=True, retrieved_at=now))
+    # deep-dive RTS: UNA FILA POR PAQUETE (forma real verificada el 22/12/2026): Driver One 3 paquetes (2 CU + 1 BC), Driver Two 12 (7 CU, 2 BC, 3 sin código; 2 exentos)
+    pk = []
+    def _pkg(n, tid, name, reason, exempt=0, coaching="Contact compliant"):
+        pk.append({"data_date": "2026-W50", "week_no": "50", "year": 2026, "transporter_id": tid, "da_name": name, "tracking_id": f"TBA{n:06d}", "delivery_planned_date": "2026-12-08",
+                   "rts_reason_code": reason, "impacting_dcr": "Y", "weekly_coaching": coaching, "weekly_exemption": exempt, "weekly_exemption_reason": "Exempted" if exempt else "No Exemption Applied"})
+    for n, r in enumerate(["CUSTOMER UNAVAILABLE", "CUSTOMER UNAVAILABLE", "BUSINESS CLOSED"]):
+        _pkg(n, "ATESTTRANSPORTER1", "Driver One", r)
+    for n, r in enumerate(["CUSTOMER UNAVAILABLE"] * 7 + ["BUSINESS CLOSED"] * 2 + ["NO RTS CODE SELECTED"] * 3, start=10):
+        _pkg(n, "ATESTTRANSPORTER2", "Driver Two", r, exempt=1 if n in (10, 11) else 0, coaching="Not contact compliant")
+    cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", pk, per_da=True, retrieved_at=now))
     cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "da_dsp_station_weekly_supplemental_quality", "week", [
         {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER1", "da_name": "Driver One", "pod_success_rate": 1.0, "pod_success": 40, "pod_opportunity": 40, "delivery_success": 0.9781},
         {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER2", "da_name": "Driver Two", "pod_success_rate": 0.95, "pod_success": 19, "pod_opportunity": 20, "delivery_success": 0.8909}], per_da=True, retrieved_at=now))

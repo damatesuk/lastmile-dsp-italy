@@ -71,6 +71,8 @@ export const fetchQualityDays = (station, fromIso, toIso) =>
   take(dsp().from("v_station_quality_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
 export const fetchRtsDays = (station, fromIso, toIso) =>
   take(dsp().from("v_station_rts_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
+export const fetchRtsPackages = (station, yearWeek) =>
+  take(dsp().from("v_rts_packages").select("row_key,tracking_id,transporter_id,da_name,rts_reason_code,impacting_dcr,delivery_planned_date,coaching,exemption,exemption_reason").eq("station", station).eq("grain", "week").eq("period_key", yearWeek));
 export const fetchPerfRows = (station, dataset, periodKey) =>
   take(dsp().from("perf_rows").select("row_key,period_key,payload,source_last_updated").eq("station", station).eq("dataset", dataset).eq("period_key", periodKey));
 

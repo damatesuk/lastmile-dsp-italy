@@ -88,6 +88,33 @@ class Supabase:
         params = {k: f"eq.{v}" for k, v in match.items()}
         return self._req("PATCH", table, values, headers={"Prefer": "return=minimal"}, params=params)
 
+    def delete(self, table, params: dict):
+        """DELETE con filtros PostgREST (p. ej. {"station": "eq.DIT8", "retrieved_at": "lt.2026-…"}); exige al menos un filtro."""
+        if not params:
+            raise ValueError("delete sin filtros")
+        return self._req("DELETE", table, headers={"Prefer": "return=minimal"}, params=params)
+
+    def prune_perf_rows(self, rows):
+        """Semántica de instantánea para dsp.perf_rows: tras cargar un periodo (estación, conjunto, period_key), las filas de ese
+        periodo que la consola ya no devuelve (recogidas en una ejecución anterior) se eliminan. Necesario para los conjuntos a
+        nivel de paquete (da_*_rts_deep_dive: una fila por tracking_id) y para conductores que desaparecen de un periodo."""
+        groups = {}
+        for r in rows:
+            if not r.get("retrieved_at"):
+                continue
+            g = groups.setdefault((r["station"], r["dataset"]), {"periods": set(), "min_retrieved": r["retrieved_at"]})
+            g["periods"].add(r["period_key"])
+            g["min_retrieved"] = min(g["min_retrieved"], r["retrieved_at"])
+        pruned = 0
+        for (station, dataset), g in groups.items():
+            periods = sorted(g["periods"])
+            for i in range(0, len(periods), 50):
+                chunk = ",".join(f'"{p}"' for p in periods[i:i + 50])
+                self.delete("perf_rows", {"station": f"eq.{station}", "dataset": f"eq.{dataset}", "period_key": f"in.({chunk})",
+                                          "retrieved_at": f"lt.{g['min_retrieved']}"})
+                pruned += 1
+        return pruned
+
     def select(self, table, params=None):
         return self._req("GET", table, params=params) or []
 

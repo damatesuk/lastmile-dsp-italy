@@ -215,7 +215,9 @@ def fetch_quality_sets(sess, store, station, dsp_code, k_from, k_to, d_from, d_t
 
 
 def perf_rows(station, dataset, grain, rows, per_da=False, artifact_id=None, retrieved_at=None):
-    """→ filas de dsp.perf_rows (una por periodo [× conductor]); la clave de fila es el transporter_id en los conjuntos da_*."""
+    """→ filas de dsp.perf_rows (una por periodo [× conductor | × paquete]).
+    Clave de fila en los conjuntos da_*: tracking_id (+ fecha prevista) cuando el conjunto es a nivel de paquete (rts_deep_dive),
+    si no el transporter_id / provider_id del conductor."""
     out = []
     for r in rows:
         dd = r.get("data_date") or r.get("date")
@@ -227,7 +229,13 @@ def perf_rows(station, dataset, grain, rows, per_da=False, artifact_id=None, ret
         else:
             period = yw = week_key_from_data_date(dd)
             sd = None
-        row = {"station": station, "dataset": dataset, "grain": grain, "period_key": period, "row_key": (r.get("transporter_id") or r.get("provider_id") or "") if per_da else "",
+        if per_da and r.get("tracking_id"):
+            rk = r["tracking_id"] + ("|" + r["delivery_planned_date"] if r.get("delivery_planned_date") else "")
+        elif per_da:
+            rk = r.get("transporter_id") or r.get("provider_id") or ""
+        else:
+            rk = ""
+        row = {"station": station, "dataset": dataset, "grain": grain, "period_key": period, "row_key": rk,
                "year_week": yw, "service_date": sd, "source_last_updated": r.get("last_updated_time"), "payload": r, "content_hash": content_hash(r)}
         if artifact_id:
             row["artifact_id"] = artifact_id

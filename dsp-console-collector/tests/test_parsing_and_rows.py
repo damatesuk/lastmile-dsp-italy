@@ -236,3 +236,13 @@ def test_perf_rows_native_grain():
     rows = performance.perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", da, per_da=True)
     assert rows[0]["period_key"] == "2026-W50" and rows[0]["row_key"] == "ATEST1" and rows[0]["service_date"] is None
     assert performance.perf_rows("DIT8", "x", "day", [{"no_date": 1}]) == []
+
+
+def test_perf_rows_package_level_key():
+    from dspc.sources.performance import perf_rows
+    rows = [{"data_date": "2026-W49", "transporter_id": "T1", "tracking_id": "TBA1", "delivery_planned_date": "2026-12-03", "rts_reason_code": "CUSTOMER UNAVAILABLE"},
+            {"data_date": "2026-W49", "transporter_id": "T1", "tracking_id": "TBA2", "delivery_planned_date": "2026-12-03", "rts_reason_code": "BUSINESS CLOSED"},
+            {"data_date": "2026-W49", "transporter_id": "T2", "da_name": "X"}]
+    out = perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", rows, per_da=True)
+    assert [r["row_key"] for r in out] == ["TBA1|2026-12-03", "TBA2|2026-12-03", "T2"]
+    assert len({(r["station"], r["dataset"], r["period_key"], r["row_key"]) for r in out}) == 3

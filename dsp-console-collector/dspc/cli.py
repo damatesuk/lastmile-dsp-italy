@@ -329,6 +329,8 @@ def load_run(settings, run_dir, command="load", args=None):
                 summary[table] = res
             else:
                 summary[table] = sb.upsert(table, rows)
+                if table == "perf_rows":
+                    summary["perf_rows.pruned_groups"] = sb.prune_perf_rows(rows)      # filas obsoletas de los periodos recargados
         sb.finish_run(run_id, "succeeded", summary)
     except Exception as e:  # noqa: BLE001
         sb.finish_run(run_id, "failed", summary, error=str(e)[:800])
