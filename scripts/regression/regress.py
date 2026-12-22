@@ -6,7 +6,7 @@ from playwright.async_api import async_playwright
 from oracle import Data
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:4173/?debug=1"
-JSX = sys.argv[2] if len(sys.argv) > 2 else "src/Dashboard.jsx"
+JSX = sys.argv[2] if len(sys.argv) > 2 else "/home/claude/fix/Dashboard.jsx"
 D = Data(JSX)
 H = re.search(r'ACCESS_HASH\s*=\s*"([0-9a-f]+)"', D.s).group(1)
 ALL = ["UIT4", "UIT1", "UIT7", "UBA1", "UIL7"]
@@ -166,9 +166,10 @@ async def main():
         for page in PAGES:
             await setf(view=page); r = await read(); check("ALL years full range loads", r["undef"] == 0, page)
         # controles de pedidos: W50 red 6,090 · W51 red 5,044 · W51 UIT4+UIT1 3,992
-        await setf(view="goals", year=2026, **{"from": "2026-W50", "to": "2026-W50"}, stations=ALL); r = await read(); check("control W50 network orders 6,090", r["kpi"].get("sc-orders") == "6,090", r["kpi"].get("sc-orders"))
-        await setf(view="goals", year=2026, **{"from": "2026-W51", "to": "2026-W51"}, stations=ALL); r = await read(); check("control W51 network orders 5,044", r["kpi"].get("sc-orders") == "5,044", r["kpi"].get("sc-orders"))
-        await setf(view="goals", year=2026, **{"from": "2026-W51", "to": "2026-W51"}, stations=["UIT4", "UIT1"]); r = await read(); check("control W51 UIT4+UIT1 orders 3,992", r["kpi"].get("sc-orders") == "3,992", r["kpi"].get("sc-orders"))
+        # controles de pedidos (21/12/2026: W50 red 6,090 · W51 red 5,044 parcial · W51 UIT4+UIT1 3,992) — esperados desde el oráculo para cualquier snapshot
+        for keys, S, allsel in ((["2026-W50"], ALL, True), (["2026-W51"], ALL, True), (["2026-W51"], ["UIT4", "UIT1"], False)):
+            await setf(view="goals", year=2026, **{"from": keys[0], "to": keys[-1]}, stations=S, scMode="range"); r = await read(); e = D.scope_range(keys, S, allsel)
+            check("control orders = Σ PRODUCTIVITY", num(r["kpi"].get("sc-orders")) == e["orders"], f"{keys} {S}: {r['kpi'].get('sc-orders')} vs {e['orders']}")
         # tasas ponderadas: dos estaciones, cada semana con pedidos
         for pair in (["UIT4", "UIT1"], ["UBA1", "UIL7"], ["UIT4", "UIL7"]):
             for P in [p for p in periods if p["year"] == 2026 and p["prod"]]:
@@ -202,7 +203,8 @@ async def main():
         # estrechar y ampliar
         await setf(**{"from": "2026-W48", "to": "2026-W50"}); await sc_expect(["2026-W48", "2026-W49", "2026-W50"], ["UIT4"], False, "narrow W48-W50")
         await setf(**{"from": "2026-W40", "to": "2026-W51"}); r = await sc_expect([f"2026-W{n}" for n in range(40, 52)], ["UIT4"], False, "widen W40-W51")
-        check("widen: partial week flagged in range", "partial" in r["text"].lower(), "")
+        is_partial = lambda k: (D.sunday(int(k[:4]), int(k.split("W")[1])) + __import__("datetime").timedelta(days=6)).isoformat() > D.DATA_THROUGH
+        check("widen: partial week flagged iff the range's last week is incomplete", ("partial" in r["text"].lower()) == is_partial("2026-W51"), f"partial(W51)={is_partial('2026-W51')}")
         # cambios de objetivo dentro del rango
         await setf(**{"from": "2026-W44", "to": "2026-W50"}); r = await read()
         check("goal changes listed across the range", "October 2026 (WK44)" in r["kpi"].get("sc-goal-seq", "") and "November 2026 (W45–W50)" in r["kpi"].get("sc-goal-seq", ""), r["kpi"].get("sc-goal-seq"))
@@ -231,26 +233,36 @@ async def main():
         st = await pg.evaluate("window.__dsp.state()"); check("mode persists across tabs", st["scMode"] == "single" and st["focus"] == "2026-W50", str(st))
         await setf(**{"from": "2026-W27", "to": "2026-W51"}, stations=["UIT7"], scMode="range"); r = await read(); check("closed station: range mode empty with coverage", "sc-empty" in r["kpi"], str(r["kpi"].get("sc-empty")))
         # caso 3: W52 (sólo rutas) en el selector de ambos años
-        per = await pg.evaluate("window.__dsp.periods()"); last = per[-1]
-        check("case3: catalogue ends at 2026-W52 with routes only", last["key"] == "2026-W52" and sorted(last["routes"]) == ["UBA1", "UIL7", "UIT1", "UIT4"] and not last["kpi"] and not last["net"], str(last))
+        # (21/12/2026: W52 era sólo rutas — 170 ejecutadas el 20/12, retrasos pendientes; desde el 22/12 W52 tiene también KPIs) — comprobado contra el oráculo
+        per = await pg.evaluate("window.__dsp.periods()"); last = per[-1]; lastP = D.periods[-1]
+        check("case3: catalogue includes the last route week (RFC Deep Dive) on the Sunday–Saturday calendar", last["key"] == lastP["key"] and sorted(last["routes"]) == sorted(lastP["routes"]) and last["key"] >= max(D.WIN_COVERAGE["rfc"][1][:4] + "-W0", D.pk(*D.week_of_day(D.WIN_COVERAGE["rfc"][1]))), str(last))
         for yr in (2026, "ALL"):
-            await setf(year=yr); r = await read(); check(f"case3: W52 selectable ({yr})", r["wkopts"][-1] == "2026-W52", str(r["wkopts"][-2:]))
-        await setf(view="goals", year=2026, **{"from": "2026-W52", "to": "2026-W52"}, stations=ALL, scMode="range"); r = await read()
-        check("case3: scorecard route-only message with 170 executed routes", "170 executed routes" in r["kpi"].get("sc-empty", ""), r["kpi"].get("sc-empty"))
+            await setf(year=yr); r = await read(); check(f"case3: last route week selectable ({yr})", r["wkopts"][-1] == lastP["key"], str(r["wkopts"][-2:]))
+        route_only = [p for p in D.periods if p["routes"] and not p["kpi"] and not p["net"]]
+        await setf(view="goals", year=2026, **{"from": lastP["key"], "to": lastP["key"]}, stations=ALL, scMode="range"); r = await read()
+        if route_only:
+            ro = route_only[-1]; await setf(**{"from": ro["key"], "to": ro["key"]}); r = await read(); ex, dd = D.routes_in([ro["key"]], ALL)
+            check("case3: route-only week → scorecard message with executed routes", f"{ex:,} executed routes" in r["kpi"].get("sc-empty", ""), f"{ro['key']}: {r['kpi'].get('sc-empty')}")
+        else: check("case3: scorecard on the last week shows data (no route-only week in this snapshot)", "sc-empty" not in r["kpi"], str(r["kpi"].get("sc-title")))
         check("case3: header singular period", "1 period" in r["kpi"].get("header-range", "") and "periods" not in r["kpi"].get("header-range", ""), r["kpi"].get("header-range"))
-        await setf(view="windows"); r = await read(); wm = D.win_model(["2026-W52"], ALL)
-        check("case3: windows W52 = 170 routes, lates pending (not zero)", r["kpi"].get("win-exec") == "170" and r["kpi"].get("win-late") == "…" and "win-pending" in r["kpi"] and [x["state"] for x in r["rows"].get("winday", [])] == ["pending"] and wm["tot"]["exec"] == 170, f"{r['kpi'].get('win-exec')} {r['kpi'].get('win-late')}")
+        await setf(view="windows", **{"from": lastP["key"], "to": lastP["key"]}); r = await read(); wm = D.win_model([lastP["key"]], ALL); rows_ = r["rows"].get("winday", [])
+        check("case3: last week routes = model; days after the order feed pending (not zero)", num(r["kpi"].get("win-exec")) == wm["tot"]["exec"] and (r["kpi"].get("win-late") == "…" if not wm["measured"] else num(r["kpi"].get("win-late")) == wm["tot"]["late"]) and sum(1 for x in rows_ if x["state"] == "pending") == len(wm["pending"]) and (("win-pending" in r["kpi"]) == bool(wm["pending"])), f"{r['kpi'].get('win-exec')} vs {wm['tot']['exec']}; pending {len(wm['pending'])}")
         await setf(**{"from": "2026-W50", "to": "2026-W52"}); r = await read(); wm = D.win_model(["2026-W50", "2026-W51", "2026-W52"], ALL)
         check("partial + route-only weeks together: totals = model", num(r["kpi"].get("win-gt15")) == wm["tot"]["gt15"] and num(r["kpi"].get("win-exec")) == wm["tot"]["exec"] and len(r["rows"].get("winday", [])) == len(wm["days"]) and sum(1 for x in r["rows"]["winday"] if x["state"] == "pending") == len(wm["pending"]), f"{r['kpi'].get('win-gt15')} vs {wm['tot']['gt15']}; days {len(r['rows'].get('winday', []))} vs {len(wm['days'])}")
         # caso 4: tasas sobre la misma cobertura
+        # (21/12/2026: UIT4 W51 = 184/499 = 0.37 sobre 6 días cubiertos, 19/12 pendiente con 79 rutas; desde el 22/12 los 7 días están medidos) — contra el oráculo
         await setf(view="windows", year=2026, **{"from": "2026-W51", "to": "2026-W51"}, stations=["UIT4"]); r = await read(); wm = D.win_model(["2026-W51"], ["UIT4"])
-        check("case4: UIT4 W51 rate 184/499 = 0.37 (6 covered days); totals 184 / 578 kept", r["kpi"].get("win-rate") == "0.37" and (r.get("nd") or {}).get("win-rate") == ["184", "499"] and r["kpi"].get("win-gt15") == "184" and r["kpi"].get("win-exec") == "578" and wm["ovl"]["exec"] == 499, f"{r['kpi'].get('win-rate')} {(r.get('nd') or {}).get('win-rate')}")
-        check("case4: 19/12 pending with 79 routes", any(x["day"] == "2026-12-19" and x["state"] == "pending" and x["exec"] == "79" and x["g"] == "" for x in r["rows"].get("winday", [])), str([x for x in r["rows"].get("winday", []) if x["day"] == "2026-12-19"]))
-        check("case4: coverage line shows both feeds with dates", "13/12 → 19/12 (7 days)" in r["kpi"].get("win-coverage", "") and "13/12 → 18/12 (6 days)" in r["kpi"].get("win-coverage", "") and "1 pending" in r["kpi"].get("win-coverage", ""), r["kpi"].get("win-coverage"))
+        nd = (r.get("nd") or {}).get("win-rate")
+        check("case4: UIT4 W51 rate on covered cells; feed totals kept", nd == [str(wm["ovl"]["gt15"]), str(wm["ovl"]["exec"])] and abs(num(r["kpi"].get("win-rate")) - wm["ovl"]["rate"]) < 0.006 and num(r["kpi"].get("win-gt15")) == wm["tot"]["gt15"] and num(r["kpi"].get("win-exec")) == wm["tot"]["exec"], f"{r['kpi'].get('win-rate')} {nd} vs {wm['ovl']} / {wm['tot']['gt15']}/{wm['tot']['exec']}")
+        exp_rows = {x["iso"]: x for x in wm["heat"]}
+        check("case4: days after the order feed are pending with their routes", all((x["state"] == exp_rows[x["day"]]["state"]) and (x["exec"] == ("" if exp_rows[x["day"]]["exec"] is None else str(exp_rows[x["day"]]["exec"]))) and ((x["g"] == "") == (exp_rows[x["day"]]["state"] == "pending")) for x in r["rows"].get("winday", [])), str(r["rows"].get("winday", [])[:2]))
+        fm = lambda iso: f"{iso[8:10]}/{iso[5:7]}"
+        check("case4: coverage line shows both feeds with dates", f"{fm(wm['rfcDays'][0])} → {fm(wm['rfcDays'][-1])} ({len(wm['rfcDays'])} days)" in r["kpi"].get("win-coverage", "") and f"{fm(wm['measured'][0])} → {fm(wm['measured'][-1])} ({len(wm['measured'])} days)" in r["kpi"].get("win-coverage", "") and ((f"{len(wm['pending'])} pending" in r["kpi"].get("win-coverage", "")) == bool(wm["pending"])), r["kpi"].get("win-coverage"))
         hrs = {x["hour"]: x for x in r["rows"].get("win", [])}
         check("case4: per-window rates on covered cells", all(hrs[str(c["h"])]["covG"] == str(c["covGt15"]) and hrs[str(c["h"])]["covExec"] == str(c["covExec"]) and hrs[str(c["h"])]["covDays"] == str(c["covDays"]) for c in wm["hours"]), str([(h, x["covG"], x["covExec"]) for h, x in hrs.items()][:3]))
+        w51 = D.win_model(["2026-W51"], ["UIT4"])
         await setf(**{"from": "2026-W46", "to": "2026-W51"}); r = await read(); wm = D.win_model([f"2026-W{n}" for n in range(46, 52)], ["UIT4"])
-        check("case4: widening to W46–W51 keeps rate 0.37 (not 809/578)", r["kpi"].get("win-rate") == "0.37" and r["kpi"].get("win-gt15") == "809" and r["kpi"].get("win-exec") == "578" and wm["ovl"]["rate"] == 0.37, f"{r['kpi'].get('win-rate')} {r['kpi'].get('win-gt15')}/{r['kpi'].get('win-exec')}")
+        check("case4: widening to W46–W51 keeps the covered-cell rate (lates without routes do not inflate it)", abs(num(r["kpi"].get("win-rate")) - wm["ovl"]["rate"]) < 0.006 and wm["ovl"]["rate"] == w51["ovl"]["rate"] and num(r["kpi"].get("win-gt15")) == wm["tot"]["gt15"] and num(r["kpi"].get("win-exec")) == wm["tot"]["exec"] and wm["tot"]["gt15"] > wm["ovl"]["gt15"], f"{r['kpi'].get('win-rate')} {r['kpi'].get('win-gt15')}/{r['kpi'].get('win-exec')} vs {wm['ovl']}")
         # caso 5: todos los días alcanzables
         await setf(**{"from": "2026-W46", "to": "2026-W50"}); r = await read(); days = r["rows"].get("winday", [])
         check("case5: 35 day rows, Σ = 625 = headline = full-period total", len(days) == 35 and sum(int(x["g"]) for x in days) == 625 and r["kpi"].get("win-gt15") == "625" and "625 · 35 days" in r["kpi"].get("win-heat-total", "") and days[-1]["day"] == "2026-11-08", f"{len(days)} {r['kpi'].get('win-heat-total')}")
@@ -278,7 +290,8 @@ async def main():
             check("page switch keeps global header/controls", h.get("header-range") == h0.get("header-range") and h.get("scope-summary") == h0.get("scope-summary") and h.get("header-stations") == h0.get("header-stations") and h.get("wk-from") == h0.get("wk-from") and h.get("wk-to") == h0.get("wk-to"), f"{page}: {h.get('header-range')} / {h.get('scope-summary')}")
         check("controls: multi-select label + selected stations shown", "UIT4 + UIT1" in h0.get("scope-summary", "") and "UIT4 + UIT1" in h0.get("header-stations", "") and "multi-select" in (await pg.inner_text("body")).lower(), h0.get("scope-summary"))
         # semana parcial W51: etiqueta
-        await setf(view="goals", year=2026, **{"from": "2026-W51", "to": "2026-W51"}, stations=ALL); txt = await pg.inner_text("body"); check("partial W51 flagged", "partial" in txt.lower(), "")
+        lastK = [p for p in D.periods if p["net"] or p["kpi"]][-1]["key"]
+        await setf(view="goals", year=2026, **{"from": lastK, "to": lastK}, stations=ALL, scMode="range"); txt = await pg.inner_text("body"); check("latest KPI week flagged partial iff incomplete", ("partial" in txt.lower()) == is_partial(lastK), f"{lastK} partial={is_partial(lastK)}")
         # idiomas
         for l, needle in (("it", "Performance di Consegna"), ("es", "Rendimiento de Entrega"), ("en", "Delivery Performance")):
             await setf(view="ncc", lang=l); txt = await pg.inner_text("body"); r = await read()
