@@ -8,6 +8,7 @@ import urllib.error
 import urllib.request
 
 log = logging.getLogger("dspc.loader")
+RETRIES = 4
 BATCH = 400
 
 # tabla → columnas de conflicto (clave idempotente)
@@ -21,6 +22,7 @@ KEYS = {
     "worksheet_route_executions": "work_order_id,executing_provider_id", "harmony_weekly_files": "station,week_sunday,member,line_no",
     "worksheet_items": "station,service_date,worksheet_id,item_type,service_type_id",
     "perf_rows": "station,dataset,period_key,row_key",
+    "station_reports": "station,year_week,dataset,name",
     "invoices": "batch_id", "invoice_status_observations": "batch_id,observed_at", "invoice_documents": "batch_id,draft_invoice_number",
     "invoice_lines": "batch_id,draft_invoice_number,section,line_no",
 }
@@ -39,7 +41,7 @@ class Supabase:
         self.schema = schema
         self.ctx = ssl.create_default_context()
 
-    def _req(self, method, path, body=None, headers=None, params=None):
+    def _req(self, method, path, body=None, headers=None, params=None, attempt=0):
         url = f"{self.url}/{path}"
         if params:
             from urllib.parse import urlencode
@@ -56,6 +58,12 @@ class Supabase:
                 return json.loads(txt) if txt.strip() else None
         except urllib.error.HTTPError as e:
             raise SupabaseError(f"{method} {path} → HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:400]}") from e
+        except (ssl.SSLError, ConnectionError, TimeoutError, urllib.error.URLError, http.client.HTTPException) as e:
+            # fallo transitorio de red/TLS (p. ej. SSLV3_ALERT_BAD_RECORD_MAC a mitad de carga): las cargas son idempotentes → reintento
+            if attempt >= RETRIES - 1:
+                raise SupabaseError(f"{method} {path} → red/TLS tras {RETRIES} intentos: {e}") from e
+            time.sleep(2.0 * (attempt + 1))
+            return self._req(method, path, body, headers, params, attempt=attempt + 1)
 
     def upsert(self, table, rows, on_conflict=None, ignore_duplicates=False):
         if not rows:
@@ -114,6 +122,23 @@ class Supabase:
                                           "retrieved_at": f"lt.{g['min_retrieved']}"})
                 pruned += 1
         return pruned
+
+    def upload(self, bucket, object_path, data: bytes, content_type="application/octet-stream"):
+        """Sube (o reemplaza) un objeto en Storage con la clave de servicio: POST /storage/v1/object/<bucket>/<path> (x-upsert)."""
+        url = self.url.rsplit("/rest/v1", 1)[0].rstrip("/") + f"/storage/v1/object/{bucket}/{object_path}"
+        req = urllib.request.Request(url, data=data, method="POST",
+                                     headers={"apikey": self.key, "Authorization": f"Bearer {self.key}", "Content-Type": content_type, "x-upsert": "true"})
+        for attempt in range(RETRIES):
+            try:
+                with urllib.request.urlopen(req, timeout=120, context=self.ctx) as r:
+                    r.read()
+                return f"{bucket}/{object_path}"
+            except urllib.error.HTTPError as e:
+                raise SupabaseError(f"upload {object_path} → HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:300]}") from e
+            except (ssl.SSLError, ConnectionError, TimeoutError, urllib.error.URLError, http.client.HTTPException) as e:
+                if attempt >= RETRIES - 1:
+                    raise SupabaseError(f"upload {object_path} → red/TLS tras {RETRIES} intentos: {e}") from e
+                time.sleep(2.0 * (attempt + 1))
 
     def select(self, table, params=None):
         return self._req("GET", table, params=params) or []

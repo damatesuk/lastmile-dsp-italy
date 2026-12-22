@@ -28,7 +28,7 @@ python dspc.py sync --station DIT8 --weeks 3                                    
 python dspc.py reconcile --station DIT8 --week 2026-W50 --checkpoints checkpoints.json
 python dspc.py backfill --station DIT8 --from 2026-W50 --to 2026-W50 --sources invoices,worksheets,weekly_zip
 ```
-Sources: `scorecard, da, weekly, daily, quality, work, snapshots, harmony_status, worksheets, weekly_zip, invoices, manifest`. `quality` = the native-grain datasets of the Qualità / Addetti alla consegna pages (`dsp.perf_rows`; driver and package rows are `ops`-only).
+Sources: `scorecard, da, weekly, daily, quality, reports, work, snapshots, harmony_status, worksheets, weekly_zip, invoices, manifest`. `quality` = the native-grain datasets of the Qualità / Addetti alla consegna pages (`dsp.perf_rows`; driver and package rows are `ops`-only). `reports` = the Report supplementari page: weekly report list per station + each file, uploaded to the private bucket `dsp-raw` under `reports/<station>/<week>/` (`dsp.station_reports`; ops/admin download via signed URL). `weekly`/`daily` also pull the company totals (`station=ALL` → the `dsp_agg_*` datasets) into pseudo-station `ALL`.
 
 ## Scheduled job
 `daily_dspc.sh` runs `check` → `sync --station <each of DSPC_STATIONS> --weeks 3` (+ company totals, station=ALL, into station «ALL»); `com.otl.dspc-daily.plist.template` is rendered by `setup_mac.sh` into `~/Library/LaunchAgents/` (08:15 local by default, after the Lighthouse job). A `needs_login` result is written to `logs/`, a macOS notification is shown and the job exits 3 without loading anything — run `python dspc.py login` again.

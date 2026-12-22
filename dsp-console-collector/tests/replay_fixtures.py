@@ -56,6 +56,10 @@ def build_run(run_root: Path):
     daily = performance.supplemental_rows("DIT8", parsing.table_rows(load("getData_daily_1220-1221.json"))["dsp_daily_supplemental_quality"], "day", retrieved_at=now)
     cli._write_rows(run_dir, "station_metrics_daily", daily)
     # semana W52 a partir de los días (la supplemental semanal no está en fixtures): no se inventa → se omite station_metrics_weekly
+    # totales de la empresa (station=ALL de la consola → estación «ALL»), sintéticos: W50 y W51
+    cli._write_rows(run_dir, "station_metrics_weekly", performance.supplemental_rows("ALL", [
+        {"data_date": "2026-50", "dispatched": 20000, "delivered": 18500, "dnr": 40, "dnr_dpmo": 2000, "return_to_station_all": 900, "rts_all_percent": 0.045, "completed_routes": 700, "pod_success_rate": 0.98, "delivery_success": 0.925, "last_updated_time": now},
+        {"data_date": "2026-51", "dispatched": 21000, "delivered": 19600, "dnr": 38, "dnr_dpmo": 1810, "return_to_station_all": 850, "rts_all_percent": 0.04, "completed_routes": 720, "pod_success_rate": 0.981, "delivery_success": 0.933, "last_updated_time": now}], "week", retrieved_at=now))
     routes, execs = harmony.worksheet_rows("DIT8", load("worksheets_2026-12-21.json"), retrieved_at=now)
     # rutas sintéticas del 03/12/2026 con las cantidades de la factura W49 (21×Sameday 4h, 9×Sameday 3h30, 9×Multi-Use 3h, 2.008 km) para probar la conciliación
     synth = []
@@ -121,8 +125,19 @@ def build_run(run_root: Path):
         _pkg(n, "ATESTTRANSPORTER2", "Driver Two", r, exempt=1 if n in (10, 11) else 0, coaching="Not contact compliant")
     cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", pk, per_da=True, retrieved_at=now))
     cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "da_dsp_station_weekly_supplemental_quality", "week", [
-        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER1", "da_name": "Driver One", "pod_success_rate": 1.0, "pod_success": 40, "pod_opportunity": 40, "delivery_success": 0.9781},
-        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER2", "da_name": "Driver Two", "pod_success_rate": 0.95, "pod_success": 19, "pod_opportunity": 20, "delivery_success": 0.8909}], per_da=True, retrieved_at=now))
+        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER1", "da_name": "Driver One", "pod_success_rate": 1.0, "pod_success": 40, "pod_opportunity": 40, "delivery_success": 0.9781, "delivered": 134, "dispatched": 137, "dnr": 0, "dnr_dpmo": 0, "return_to_station_all": 3, "rts_all_percent": 0.0219, "rts_dpmo": 21898},
+        {"data_date": "2026-50", "transporter_id": "ATESTTRANSPORTER2", "da_name": "Driver Two", "pod_success_rate": 0.95, "pod_success": 19, "pod_opportunity": 20, "delivery_success": 0.8909, "delivered": 98, "dispatched": 110, "dnr": 1, "dnr_dpmo": 10204, "return_to_station_all": 12, "rts_all_percent": 0.1091, "rts_dpmo": 109091}], per_da=True, retrieved_at=now))
+    # página «Addetti alla consegna», pestaña diaria: suplemental diario por conductor (08/12)
+    cli._write_rows(run_dir, "perf_rows", performance.perf_rows("DIT8", "da_dsp_station_daily_supplemental_quality", "day", [
+        {"data_date": "2026-12-08", "transporter_id": "ATESTTRANSPORTER1", "da_name": "Driver One", "delivered": 41, "dispatched": 42, "delivery_success": 0.9762, "dnr": 0, "dnr_dpmo": 0, "return_to_station_all": 1, "rts_all_percent": 0.0238, "rts_dpmo": 23810, "pod_success_rate": 1.0, "pod_success": 12, "pod_opportunity": 12},
+        {"data_date": "2026-12-08", "transporter_id": "ATESTTRANSPORTER2", "da_name": "Driver Two", "delivered": 30, "dispatched": 35, "delivery_success": 0.8571, "dnr": 1, "dnr_dpmo": 33333, "return_to_station_all": 5, "rts_all_percent": 0.1429, "rts_dpmo": 142857, "pod_success_rate": 0.9, "pod_success": 9, "pod_opportunity": 10}], per_da=True, retrieved_at=now))
+    # página «Report supplementari»: un informe W50 ya archivado y uno sin fichero (sin local_path: en el replay no hay Storage)
+    cli._write_rows(run_dir, "station_reports", [
+        {"station": "DIT8", "year_week": "2026-W50", "dataset": "dsp_station_weekly_supp_reports", "name": "DIT8_W50_Safety_Report.xlsx", "created_at": "2026-12-14T06:00:00Z", "created_label": "14/12/2026",
+         "sha256": "0" * 64, "byte_size": 24576, "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "storage_path": "dsp-raw/reports/DIT8/2026-W50/DIT8_W50_Safety_Report.xlsx", "download_status": "ok",
+         "payload": {"name": "DIT8_W50_Safety_Report.xlsx"}, "content_hash": "fixture-report-1", "retrieved_at": now},
+        {"station": "DIT8", "year_week": "2026-W50", "dataset": "dsp_station_weekly_quicksight_reports", "name": "DIT8_W50_Netradyne.pdf", "created_at": "2026-12-14T06:00:00Z", "created_label": "14/12/2026",
+         "download_status": "error", "payload": {"name": "DIT8_W50_Netradyne.pdf"}, "content_hash": "fixture-report-2", "retrieved_at": now}])
     idx = store.flush_index()
     (run_dir / "collect.json").write_text(json.dumps({"station": "DIT8", "from": "2026-W50", "to": "2026-W52", "sources": ["replay"], "artifacts_index": str(idx), "finished_at": now}, indent=1))
     return run_dir

@@ -113,7 +113,7 @@ class ConsoleSession:
     # ── API ──
     def get(self, path, params=None, retries=3, backoff=2.0, ok_empty=True, expect="json"):
         """GET autenticado. Devuelve (status, bytes, headers). Lanza NeedsLogin si redirige al login."""
-        url = f"{BASE_URL}{path}" + (("?" + urlencode(params, doseq=True)) if params else "")
+        url = (path if path.startswith("http") else f"{BASE_URL}{path}") + (("?" + urlencode(params, doseq=True)) if params else "")
         last = None
         for attempt in range(retries):
             try:

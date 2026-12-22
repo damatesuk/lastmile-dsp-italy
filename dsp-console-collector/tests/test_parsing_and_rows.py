@@ -249,3 +249,13 @@ def test_perf_rows_package_level_key():
     # el mismo paquete con dos conductores el mismo día son dos eventos RTS distintos (clave natural de Amazon incluye providerId)
     two = perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", [dict(rows[0]), dict(rows[0], transporter_id="T9")], per_da=True)
     assert len({r["row_key"] for r in two}) == 2
+
+
+def test_report_rows_and_safe_name():
+    from dspc.sources.reports import report_rows, safe_name
+    by_ds = {"dsp_station_weekly_supp_reports": [("2026-W50", {"name": "DIT8 W50 / Safety.xlsx", "date": 1797228000000, "formattedCreationDate": "14/12/2026", "downloadUrl": "https://s3/x?sig=secret"})]}
+    files = {("dsp_station_weekly_supp_reports", "2026-W50", "DIT8 W50 / Safety.xlsx"): {"outcome": "ok", "sha256": "abc", "byte_size": 10, "content_type": "application/octet-stream", "local_path": "/tmp/x"}}
+    rows = report_rows("DIT8", by_ds, files, retrieved_at="2026-12-22T22:00:00+00:00")
+    assert rows[0]["year_week"] == "2026-W50" and rows[0]["sha256"] == "abc" and rows[0]["download_status"] == "ok"
+    assert "downloadUrl" not in rows[0]["payload"] and rows[0]["created_at"].startswith("2026-12-14")   # la URL presignada no se persiste
+    assert safe_name("DIT8 W50 / Safety.xlsx") == "DIT8 W50 _ Safety.xlsx"

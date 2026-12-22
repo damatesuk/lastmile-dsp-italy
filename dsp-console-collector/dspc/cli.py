@@ -20,10 +20,10 @@ from pathlib import Path
 from .config import Settings, VERSION, weeks_between, week_range, parse_week_key, week_key, today_local, iso
 from .session import ConsoleSession, NeedsLogin, ApiError
 from .artifacts import ArtifactStore, content_hash
-from .sources import performance, home, harmony, invoices
+from .sources import performance, home, harmony, invoices, reports
 
 log = logging.getLogger("dspc")
-ALL_SOURCES = ["scorecard", "da", "weekly", "daily", "quality", "work", "snapshots", "harmony_status", "worksheets", "weekly_zip", "invoices", "manifest"]
+ALL_SOURCES = ["scorecard", "da", "weekly", "daily", "quality", "reports", "work", "snapshots", "harmony_status", "worksheets", "weekly_zip", "invoices", "manifest"]
 
 
 def _run_dir(settings, run_id):
@@ -158,14 +158,22 @@ def collect(settings, station, k_from, k_to, sources, run_id, store, run_dir, wi
                 counts["da_week_metrics"] = _write_rows(run_dir, "da_week_metrics", performance.da_rows(station, data.get("da_dsp_station_weekly_performance", []), data.get("da_dsp_station_weekly_quality", []), retrieved_at=now))
         # totales de la empresa (station=ALL en la consola) se guardan como estación «ALL» — una vez por ejecución, no por estación
         targets = [station] + ([performance.COMPANY_STATION] if settings.company_totals and station == settings.monitored_stations[0] else [])
+        # la página usa los conjuntos dsp_agg_* con station=ALL (los conjuntos por estación devuelven 0 filas con ALL — verificado 22/12)
         if "weekly" in sources:
             for st_code in targets:
-                data = performance.fetch_weekly(s, store, st_code, settings.dsp_code, k_from, k_to, datasets=["dsp_weekly_supplemental_quality"])
-                counts["station_metrics_weekly"] = counts.get("station_metrics_weekly", 0) + _write_rows(run_dir, "station_metrics_weekly", performance.supplemental_rows(st_code, data["dsp_weekly_supplemental_quality"], "week", retrieved_at=now))
+                ds = "dsp_agg_weekly_supplemental_quality" if st_code == performance.COMPANY_STATION else "dsp_weekly_supplemental_quality"
+                data = performance.fetch_weekly(s, store, st_code, settings.dsp_code, k_from, k_to, datasets=[ds])
+                counts["station_metrics_weekly"] = counts.get("station_metrics_weekly", 0) + _write_rows(run_dir, "station_metrics_weekly", performance.supplemental_rows(st_code, data[ds], "week", retrieved_at=now))
         if "daily" in sources:
             for st_code in targets:
-                rows = performance.fetch_daily(s, store, st_code, settings.dsp_code, d_from, d_to)
+                ds = "dsp_agg_daily_supplemental_quality" if st_code == performance.COMPANY_STATION else "dsp_daily_supplemental_quality"
+                rows = performance.fetch_daily(s, store, st_code, settings.dsp_code, d_from, d_to, dataset=ds)
                 counts["station_metrics_daily"] = counts.get("station_metrics_daily", 0) + _write_rows(run_dir, "station_metrics_daily", performance.supplemental_rows(st_code, rows, "day", retrieved_at=now))
+        if "reports" in sources:
+            # página «Report supplementari»: lista semanal de informes + descarga de cada fichero (→ bucket dsp-raw al cargar)
+            by_ds = reports.fetch_reports(s, store, station, settings.dsp_code, k_from, k_to)
+            files = reports.download_reports(s, store, station, by_ds)
+            counts["station_reports"] = _write_rows(run_dir, "station_reports", reports.report_rows(station, by_ds, files, retrieved_at=now))
         if "quality" in sources:
             # página Qualità: calidad diaria de estación, motivos RTS, deep-dive por conductor (RLS ops) → dsp.perf_rows
             # el parámetro `program` de la consola es el programa de reporting (AMZL / AMXL / …), no el programType del área de servicio (FLEXPRESS)
@@ -227,8 +235,9 @@ def collect(settings, station, k_from, k_to, sources, run_id, store, run_dir, wi
 # tabla → (source_key del artefacto que la origina, columna de la fila con la clave de periodo)
 ARTIFACT_OF = {
     "station_week_scorecard": ("performance.dsp_station_weekly_quality", "year_week"),
-    "station_metrics_weekly": ("performance.dsp_weekly_supplemental_quality", "year_week"),
-    "station_metrics_daily": ("performance.dsp_daily_supplemental_quality", "service_date"),
+    "station_metrics_weekly": ("performance.dsp_weekly_supplemental_quality|performance.dsp_agg_weekly_supplemental_quality", "year_week"),
+    "station_metrics_daily": ("performance.dsp_daily_supplemental_quality|performance.dsp_agg_daily_supplemental_quality", "service_date"),
+    "station_reports": ("reports.file", "year_week"),
     "da_week_metrics": ("performance.da_dsp_station_weekly_performance", "year_week"),
     "work_summaries_daily": ("home.work_summaries", "service_date"),   # artefacto por día
     "worksheet_status_daily": ("harmony.work_summaries", "year_week"),
@@ -277,7 +286,8 @@ def _link_artifacts(table, rows, index, art_ids):
             r.pop("artifact_id", None)
         return 0
     source_key, col = spec
-    cands = [rec for rec in index if rec["source_key"] == source_key and rec.get("outcome") in ("ok", "empty") and rec["sha256"] in art_ids]
+    keys = set(source_key.split("|"))
+    cands = [rec for rec in index if rec["source_key"] in keys and rec.get("outcome") in ("ok", "empty") and rec["sha256"] in art_ids]
     n = 0
     for r in rows:
         r.pop("artifact_id", None)
@@ -315,7 +325,7 @@ def load_run(settings, run_dir, command="load", args=None):
         if meta.get("from") and meta.get("to"):
             y0, w0 = parse_week_key(meta["from"]); y1, w1 = parse_week_key(meta["to"])
             sb.rpc("fill_weeks", {"from_date": iso(week_range(y0, w0)[0]), "to_date": iso(week_range(y1, w1)[1] + dt.timedelta(days=7))})
-        order = ["station_metrics_weekly", "station_metrics_daily", "station_week_scorecard", "da_week_metrics", "perf_rows", "work_summaries_daily", "operational_snapshots",
+        order = ["station_metrics_weekly", "station_metrics_daily", "station_week_scorecard", "da_week_metrics", "perf_rows", "station_reports", "work_summaries_daily", "operational_snapshots",
                  "worksheet_status_daily", "worksheet_routes", "worksheet_route_executions", "worksheet_items", "harmony_weekly_files", "invoices", "invoice_status_observations", "invoice_documents", "invoice_lines"]
         for table in order:
             p = run_dir / "rows" / f"{table}.jsonl"
@@ -331,6 +341,15 @@ def load_run(settings, run_dir, command="load", args=None):
                     out = sb.rpc("upsert_scorecard", {"p": r})
                     res[out] = res.get(out, 0) + 1
                 summary[table] = res
+            elif table == "station_reports":
+                up = 0
+                for r in rows:
+                    lp = r.pop("local_path", None)
+                    if lp and Path(lp).is_file() and r.get("sha256"):
+                        r["storage_path"] = sb.upload("dsp-raw", f"reports/{r['station']}/{r['year_week']}/{reports.safe_name(r['name'])}", Path(lp).read_bytes(), r.get("content_type") or "application/octet-stream")
+                        up += 1
+                summary[table] = sb.upsert(table, rows)
+                summary["station_reports.uploaded"] = up
             else:
                 summary[table] = sb.upsert(table, rows)
                 if table == "perf_rows":

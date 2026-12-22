@@ -73,6 +73,20 @@ export const fetchRtsDays = (station, fromIso, toIso) =>
   take(dsp().from("v_station_rts_day").select("*").eq("station", station).gte("service_date", fromIso).lte("service_date", toIso).order("service_date"));
 export const fetchRtsPackages = (station, yearWeek) =>
   take(dsp().from("v_rts_packages").select("row_key,tracking_id,transporter_id,da_name,rts_reason_code,impacting_dcr,delivery_planned_date,coaching,exemption,exemption_reason").eq("station", station).eq("grain", "week").eq("period_key", yearWeek));
+export const fetchDaWeekRows = (station, yearWeek) =>
+  take(dsp().from("v_da_week").select("*").eq("station", station).eq("year_week", yearWeek).order("delivered", { ascending: false }));
+export const fetchDaDayRows = (station, dayIso) =>
+  take(dsp().from("v_da_day").select("*").eq("station", station).eq("service_date", dayIso).order("delivered", { ascending: false }));
+export const fetchReports = (station, fromKey, toKey) =>
+  take(dsp().from("station_reports").select("station,year_week,dataset,name,created_at,created_label,byte_size,content_type,storage_path,download_status,retrieved_at").eq("station", station).order("year_week", { ascending: false }).order("name"))
+    .then(rows => rows.filter(r => weekStartIso(r.year_week) >= weekStartIso(fromKey) && weekStartIso(r.year_week) <= weekStartIso(toKey)));
+// URL firmada (5 min) de un informe del bucket privado; la política de Storage limita reports/ a ops/admin
+export const signedReportUrl = async storagePath => {
+  const [bucket, ...rest] = (storagePath || "").split("/");
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(rest.join("/"), 300);
+  if (error) throw error;
+  return data.signedUrl;
+};
 export const fetchPerfRows = (station, dataset, periodKey) =>
   take(dsp().from("perf_rows").select("row_key,period_key,payload,source_last_updated").eq("station", station).eq("dataset", dataset).eq("period_key", periodKey));
 
