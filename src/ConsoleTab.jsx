@@ -1,0 +1,296 @@
+// Pestañas «DSP Console» (DIT8 · AMZL): scorecard nativo semanal, métricas diarias, libro de facturas y horas planificadas.
+// Fuente: Supabase (esquema dsp) con la sesión del usuario → RLS decide qué ve cada rol. Nada de esto vive en el bundle estático.
+import React, { useEffect, useMemo, useState } from "react";
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { fetchStationWeeks, fetchStationDays, fetchInvoices, fetchInvoiceLines, fetchHours, fetchWorksheetStatus, fetchLastRun, weekStartIso, weekEndIso, roleAllows } from "./supabase";
+
+const CT = {
+  en: { station: "Station", finance: "Finance", hours: "Hours", week: "Weekly", day: "Daily", source: "Amazon DSP Console · logistics.amazon.it", loading: "loading…", error: "could not load", none: "no rows in the selected range",
+    scorecard: "Station scorecard", published: "published", missing: "not published by Amazon", pending: "pending", overall: "Overall", tier: "tier", dcr: "DCR", dnr: "DNR DPMO", pod: "POD", cc: "Contact compliance", cdf: "CDF DPMO", dsc: "DSC DPMO", dvic: "DVIC", vsa: "VSA", delivered: "Delivered", dispatched: "Dispatched", routes: "Routes", rts: "RTS", rtsPct: "RTS %", scheduled: "scheduled", completed: "completed",
+    freshness: "Last import", retrieved: "retrieved", amazonUpdated: "Amazon last updated", noScorecard: "No scorecard published for this week yet — Amazon publishes the weekly scorecard a few days after the week closes.", dnrNote: "DIT8 DNR is Amazon's AMZL DNR DPMO (per million); it is not the Lighthouse DNR % used for the SSD stations and the two are not compared.",
+    dailyTitle: "Delivered per day", dnrTitle: "DNR DPMO per day", date: "Date", weekCol: "Week", status: "Status", ledger: "Invoice ledger", invoiceWeek: "Inv. week", period: "Service period", invoiceDate: "Invoice date", amount: "Amount", paid: "Paid on", expected: "Expected", disputeDue: "Dispute by", total: "Total", byTab: "By status", lines: "lines", summaryLines: "Invoice lines (summary)", detailLines: "Daily detail", qty: "Qty", unit: "Unit", net: "Net", tax: "VAT", noLines: "no parsed lines (PDF not fetched or not parsable)",
+    hoursTitle: "Planned block hours (worksheets)", hoursNote: "Planned block hours = sum of planned route durations on the worksheets, by worksheet status. Not approved hours: Amazon's approval and payment exclusion are separate facts (see «Escluso?» in the weekly report); no hours are inferred from invoice values.", plannedH: "Planned h", notSuppH: "Planned h (not suppressed)", clockedH: "Clocked h", suppressed: "suppressed", wsStatus: "Worksheet status", submitted: "submitted", completedWs: "completed", disputed: "disputed", unverified: "unverified",
+    tabs: { AZ: "Pending DSP action", REV: "Under review", PR: "Ready for payment", CO: "Completed" }, noAccess: "Your role does not have access to this view." },
+  it: { station: "Stazione", finance: "Finanza", hours: "Ore", week: "Settimanale", day: "Giornaliero", source: "Amazon DSP Console · logistics.amazon.it", loading: "caricamento…", error: "impossibile caricare", none: "nessuna riga nell'intervallo selezionato",
+    scorecard: "Scorecard di stazione", published: "pubblicato", missing: "non pubblicato da Amazon", pending: "in attesa", overall: "Complessivo", tier: "livello", dcr: "DCR", dnr: "DNR DPMO", pod: "POD", cc: "Contact compliance", cdf: "CDF DPMO", dsc: "DSC DPMO", dvic: "DVIC", vsa: "VSA", delivered: "Consegnati", dispatched: "Spediti", routes: "Percorsi", rts: "RTS", rtsPct: "RTS %", scheduled: "pianificati", completed: "completati",
+    freshness: "Ultimo import", retrieved: "scaricato", amazonUpdated: "Ultimo aggiornamento Amazon", noScorecard: "Scorecard non ancora pubblicata per questa settimana — Amazon la pubblica alcuni giorni dopo la chiusura della settimana.", dnrNote: "Il DNR di DIT8 è il DNR DPMO AMZL di Amazon (per milione); non è il DNR % Lighthouse delle stazioni SSD e i due non vengono confrontati.",
+    dailyTitle: "Consegnati per giorno", dnrTitle: "DNR DPMO per giorno", date: "Data", weekCol: "Settimana", status: "Stato", ledger: "Registro fatture", invoiceWeek: "Sett. fatt.", period: "Periodo di servizio", invoiceDate: "Data fattura", amount: "Importo", paid: "Pagata il", expected: "Prevista", disputeDue: "Contestare entro", total: "Totale", byTab: "Per stato", lines: "righe", summaryLines: "Righe fattura (riepilogo)", detailLines: "Dettaglio giornaliero", qty: "Q.tà", unit: "Unitario", net: "Netto", tax: "IVA", noLines: "nessuna riga estratta (PDF non scaricato o non leggibile)",
+    hoursTitle: "Ore di blocco pianificate (fogli di lavoro)", hoursNote: "Ore pianificate = somma delle durate pianificate dei percorsi nei fogli di lavoro, per stato del foglio. Non sono ore approvate: approvazione ed esclusione dal pagamento sono fatti separati (vedi «Escluso?» nel report settimanale); nessuna ora viene dedotta dagli importi fatturati.", plannedH: "Ore pian.", notSuppH: "Ore pian. (non soppresse)", clockedH: "Ore timbrate", suppressed: "soppressi", wsStatus: "Stato fogli di lavoro", submitted: "inviati", completedWs: "completati", disputed: "contestati", unverified: "non verificati",
+    tabs: { AZ: "Azione in sospeso", REV: "In fase di revisione", PR: "Pronto per il pagamento", CO: "Completato" }, noAccess: "Il tuo ruolo non ha accesso a questa vista." },
+  es: { station: "Estación", finance: "Finanzas", hours: "Horas", week: "Semanal", day: "Diario", source: "Amazon DSP Console · logistics.amazon.it", loading: "cargando…", error: "no se pudo cargar", none: "sin filas en el rango seleccionado",
+    scorecard: "Scorecard de estación", published: "publicado", missing: "no publicado por Amazon", pending: "pendiente", overall: "Global", tier: "nivel", dcr: "DCR", dnr: "DNR DPMO", pod: "POD", cc: "Contact compliance", cdf: "CDF DPMO", dsc: "DSC DPMO", dvic: "DVIC", vsa: "VSA", delivered: "Entregados", dispatched: "Despachados", routes: "Rutas", rts: "RTS", rtsPct: "RTS %", scheduled: "planificadas", completed: "completadas",
+    freshness: "Última importación", retrieved: "descargado", amazonUpdated: "Última actualización Amazon", noScorecard: "Scorecard aún no publicado para esta semana — Amazon lo publica unos días después del cierre de la semana.", dnrNote: "El DNR de DIT8 es el DNR DPMO AMZL de Amazon (por millón); no es el DNR % de Lighthouse de las estaciones SSD y no se comparan.",
+    dailyTitle: "Entregados por día", dnrTitle: "DNR DPMO por día", date: "Fecha", weekCol: "Semana", status: "Estado", ledger: "Libro de facturas", invoiceWeek: "Sem. fact.", period: "Periodo de servicio", invoiceDate: "Fecha factura", amount: "Importe", paid: "Pagada el", expected: "Prevista", disputeDue: "Disputar antes de", total: "Total", byTab: "Por estado", lines: "líneas", summaryLines: "Líneas de factura (resumen)", detailLines: "Detalle diario", qty: "Cant.", unit: "Unitario", net: "Neto", tax: "IVA", noLines: "sin líneas extraídas (PDF no descargado o no legible)",
+    hoursTitle: "Horas de bloque planificadas (hojas de trabajo)", hoursNote: "Horas planificadas = suma de las duraciones planificadas de las rutas en las hojas de trabajo, por estado de la hoja. No son horas aprobadas: la aprobación y la exclusión del pago son hechos separados (ver «Escluso?» en el informe semanal); no se deducen horas de los importes facturados.", plannedH: "H plan.", notSuppH: "H plan. (no suprimidas)", clockedH: "H fichadas", suppressed: "suprimidas", wsStatus: "Estado de hojas de trabajo", submitted: "enviadas", completedWs: "completadas", disputed: "disputadas", unverified: "sin verificar",
+    tabs: { AZ: "Acción pendiente", REV: "En revisión", PR: "Lista para pago", CO: "Completada" }, noAccess: "Tu rol no tiene acceso a esta vista." },
+};
+const TAB_CODE = { "AZIONE IN SOSPESO": "AZ", "IN FASE DI REVISIONE": "REV", "PRONTO PER IL PAGAMENTO": "PR", "COMPLETATO": "CO" };
+const TIER = { FANTASTIC: ["#166534", "#dcfce7"], GREAT: ["#15803d", "#dcfce7"], FAIR: ["#b45309", "#fef3c7"], POOR: ["#b91c1c", "#fee2e2"] };
+const F = "Arial, Helvetica, sans-serif";
+const LOC = { en: "en-GB", it: "it-IT", es: "es-ES" };
+
+const dmy = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—";
+const num = (v, lang, d = 0) => v == null ? "—" : Number(v).toLocaleString(LOC[lang] || "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, lang, d = 2) => v == null ? "—" : `${(Number(v) * 100).toLocaleString(LOC[lang] || "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d })}%`;
+const eur = (v, lang, cur = "EUR") => v == null ? "—" : `${cur === "EUR" ? "€" : cur + " "}${Number(v).toLocaleString(LOC[lang] || "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const when = (iso, lang) => iso ? new Date(iso).toLocaleString(LOC[lang] || "en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }) + " (Rome)" : "—";
+
+const card = { background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 16 };
+const h3 = { fontSize: 11, fontWeight: 700, color: "#111827", letterSpacing: 1, textTransform: "uppercase", margin: "0 0 10px", fontFamily: F };
+const note = { fontSize: 10, color: "#6b7280", fontFamily: F, lineHeight: 1.5 };
+const th = { textAlign: "right", fontSize: 9, color: "#6b7280", letterSpacing: 1, textTransform: "uppercase", padding: "6px 8px", borderBottom: "1px solid #e5e7eb", whiteSpace: "nowrap", fontFamily: F };
+const td = { textAlign: "right", fontSize: 11, color: "#111827", padding: "6px 8px", borderBottom: "1px solid #f3f4f6", fontFamily: F, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
+const left = { textAlign: "left" };
+
+function Badge({ tier, label }) {
+  const [fg, bg] = TIER[tier] || ["#4b5563", "#f3f4f6"];
+  return <span style={{ display: "inline-block", fontSize: 9, fontWeight: 700, color: fg, background: bg, borderRadius: 4, padding: "2px 6px", letterSpacing: 0.5, fontFamily: F }}>{label || tier || "—"}</span>;
+}
+function Avail({ a, c }) {
+  const m = { published: ["#15803d", "#dcfce7", c.published], missing: ["#b45309", "#fef3c7", c.missing], pending: ["#4b5563", "#f3f4f6", c.pending] }[a] || ["#4b5563", "#f3f4f6", a];
+  return <span style={{ fontSize: 9, fontWeight: 700, color: m[0], background: m[1], borderRadius: 4, padding: "2px 6px", fontFamily: F }}>{m[2]}</span>;
+}
+function Tile({ label, value, sub, tier, kpi }) {
+  const fg = TIER[tier]?.[0] || "#111827";
+  return (
+    <div data-kpi={kpi} style={{ ...card, padding: "12px 14px", minWidth: 0 }}>
+      <div style={{ fontSize: 8, color: "#6b7280", letterSpacing: 1.5, textTransform: "uppercase", fontFamily: F, marginBottom: 4 }}>{label}</div>
+      <div style={{ fontSize: 20, fontWeight: 800, color: fg, fontFamily: F, lineHeight: 1.1 }}>{value}</div>
+      <div style={{ marginTop: 4, display: "flex", gap: 6, alignItems: "center", fontSize: 9, color: "#6b7280", fontFamily: F }}>{tier && <Badge tier={tier} />}{sub}</div>
+    </div>
+  );
+}
+function useLoad(fn, deps) {
+  const [st, setSt] = useState({ state: "loading", data: null, error: null });
+  useEffect(() => {
+    let alive = true;
+    setSt(s => ({ ...s, state: "loading" }));
+    Promise.resolve().then(fn).then(d => alive && setSt({ state: "ready", data: d, error: null })).catch(e => alive && setSt({ state: "error", data: null, error: e.message }));
+    return () => { alive = false; };
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  return st;
+}
+const Status = ({ st, c }) => st.state === "loading" ? <div style={note}>{c.loading}</div> : st.state === "error" ? <div style={{ ...note, color: "#b91c1c" }}>{c.error}: {st.error}</div> : null;
+
+// ── Estación: scorecard semanal + diario ──
+function StationView({ station, rangeFrom, rangeTo, lang, c, isMobile }) {
+  const [grain, setGrain] = useState("week");
+  const fromIso = weekStartIso(rangeFrom), toIso = weekEndIso(rangeTo);
+  const weeks = useLoad(() => fetchStationWeeks(station, rangeFrom, rangeTo), [station, rangeFrom, rangeTo]);
+  const days = useLoad(() => fetchStationDays(station, fromIso, toIso), [station, fromIso, toIso]);
+  const run = useLoad(fetchLastRun, [station]);
+  const [focus, setFocus] = useState(null);
+  const wk = useMemo(() => {
+    const rows = weeks.data || [];
+    const pub = rows.filter(r => r.scorecard_availability === "published");
+    return rows.find(r => r.year_week === focus) || pub[pub.length - 1] || rows[rows.length - 1] || null;
+  }, [weeks.data, focus]);
+  const retrieved = useMemo(() => [...(weeks.data || []), ...(days.data || [])].map(r => r.retrieved_at).filter(Boolean).sort().pop(), [weeks.data, days.data]);
+  const dayRows = (days.data || []).map(d => ({ ...d, label: d.service_date.slice(8, 10) + "/" + d.service_date.slice(5, 7) }));
+  return (
+    <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
+        <div role="group" style={{ display: "flex", gap: 2, background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 6, padding: 2 }}>
+          {["week", "day"].map(g => <button key={g} className="dsp-pill" data-grain={g} aria-pressed={grain === g} onClick={() => setGrain(g)} style={{ background: grain === g ? "#e5e7eb" : "transparent", border: "none", color: "#111827", borderRadius: 4, padding: "4px 10px", cursor: "pointer", fontSize: 9, fontWeight: 700, fontFamily: F }}>{c[g]}</button>)}
+        </div>
+        <div data-kpi="console-freshness" style={{ ...note, marginLeft: "auto" }}>
+          {c.freshness}: <b>{run.data ? `${when(run.data.finished_at || run.data.started_at, lang)} · ${run.data.command} · ${run.data.status}` : "—"}</b>{retrieved ? ` · ${c.retrieved} ${when(retrieved, lang)}` : ""}
+        </div>
+      </div>
+      <Status st={weeks} c={c} />
+      {grain === "week" && weeks.state === "ready" && (
+        <>
+          {wk && (
+            <div style={{ ...card, marginBottom: 12 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline", marginBottom: 10 }}>
+                <h3 style={{ ...h3, margin: 0 }}>{c.scorecard} · {station} · {wk.year_week}</h3>
+                <span style={note}>{dmy(wk.starts_on)} – {dmy(wk.ends_on)}</span>
+                <Avail a={wk.scorecard_availability} c={c} />
+                {wk.scorecard_updated && <span style={note}>{c.amazonUpdated}: {when(wk.scorecard_updated, lang)}</span>}
+              </div>
+              {wk.scorecard_availability !== "published" ? <div style={note}>{c.noScorecard}</div> : (
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(5,1fr)", gap: 8 }}>
+                  <Tile kpi="sc-overall" label={c.overall} value={num(wk.overall_score, lang, 2)} tier={wk.overall_tier} />
+                  <Tile kpi="sc-dcr" label={c.dcr} value={pct(wk.dcr, lang)} tier={wk.dcr_tier} />
+                  <Tile kpi="sc-dnr" label={c.dnr} value={num(wk.sc_dnr_dpmo, lang)} tier={wk.dnr_dpmo_tier} />
+                  <Tile kpi="sc-pod" label={c.pod} value={pct(wk.pod, lang)} tier={wk.pod_tier} />
+                  <Tile kpi="sc-cc" label={c.cc} value={pct(wk.cc, lang)} tier={wk.cc_tier} />
+                  <Tile kpi="sc-cdf" label={c.cdf} value={num(wk.cdf_dpmo, lang)} />
+                  <Tile kpi="sc-dsc" label={c.dsc} value={num(wk.dsc_dpmo, lang)} />
+                  <Tile kpi="sc-dvic" label={c.dvic} value={wk.dvic_compliance == null ? "—" : `${num(wk.dvic_compliance, lang, 2)}%`} />
+                  <Tile kpi="sc-vsa" label={c.vsa} value={num(wk.vsa_score, lang)} />
+                  <Tile kpi="sc-volume" label={`${c.delivered} / ${c.dispatched}`} value={`${num(wk.sc_delivered, lang)} / ${num(wk.sc_dispatched, lang)}`} />
+                </div>
+              )}
+              <div style={{ ...note, marginTop: 10 }}>{c.dnrNote}</div>
+            </div>
+          )}
+          <div style={{ ...card, overflowX: "auto" }}>
+            <h3 style={h3}>{c.week} · {rangeFrom} → {rangeTo}</h3>
+            {!weeks.data.length ? <div style={note}>{c.none}</div> : (
+              <table data-kpi="console-weeks" style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead><tr><th style={{ ...th, ...left }}>{c.weekCol}</th><th style={{ ...th, ...left }}>{c.status}</th><th style={th}>{c.overall}</th><th style={th}>{c.dcr}</th><th style={th}>{c.dnr}</th><th style={th}>{c.pod}</th><th style={th}>{c.cc}</th><th style={th}>{c.cdf}</th><th style={th}>{c.dvic}</th><th style={th}>{c.delivered}</th><th style={th}>{c.dispatched}</th><th style={th}>{c.routes}</th><th style={th}>{c.rtsPct}</th></tr></thead>
+                <tbody>{weeks.data.map(r => (
+                  <tr key={r.year_week} data-week={r.year_week} onClick={() => setFocus(r.year_week)} style={{ cursor: "pointer", background: wk && wk.year_week === r.year_week ? "#fffbeb" : "transparent" }}>
+                    <td style={{ ...td, ...left }}><b>{r.year_week}</b> <span style={note}>{dmy(r.starts_on)}</span></td>
+                    <td style={{ ...td, ...left }}><Avail a={r.scorecard_availability} c={c} /></td>
+                    <td style={td}>{r.overall_score == null ? "—" : <>{num(r.overall_score, lang, 2)} <Badge tier={r.overall_tier} /></>}</td>
+                    <td style={td}>{pct(r.dcr, lang)}</td><td style={td}>{num(r.sc_dnr_dpmo, lang)}</td><td style={td}>{pct(r.pod, lang)}</td><td style={td}>{pct(r.cc, lang)}</td><td style={td}>{num(r.cdf_dpmo, lang)}</td>
+                    <td style={td}>{r.dvic_compliance == null ? "—" : `${num(r.dvic_compliance, lang, 2)}%`}</td>
+                    <td style={td}>{num(r.sc_delivered ?? r.delivered, lang)}</td><td style={td}>{num(r.sc_dispatched ?? r.dispatched, lang)}</td><td style={td}>{num(r.completed_routes, lang)}</td><td style={td}>{pct(r.rts_all_pct, lang)}</td>
+                  </tr>))}</tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+      {grain === "day" && (
+        <>
+          <Status st={days} c={c} />
+          {days.state === "ready" && (!dayRows.length ? <div style={{ ...card, ...note }}>{c.none}</div> : (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12, marginBottom: 12 }}>
+                <div style={card}><h3 style={h3}>{c.dailyTitle}</h3>
+                  <ResponsiveContainer width="100%" height={180}><BarChart data={dayRows} margin={{ top: 4, right: 8, left: -16, bottom: 0 }} barCategoryGap={2}>
+                    <CartesianGrid vertical={false} stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 9, fill: "#6b7280" }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 9, fill: "#6b7280" }} axisLine={false} tickLine={false} />
+                    <Tooltip cursor={{ fill: "#f3f4f6" }} contentStyle={{ fontSize: 10, fontFamily: F }} formatter={(v, n) => [num(v, lang), n === "delivered" ? c.delivered : n]} labelFormatter={l => l} /><Bar dataKey="delivered" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                  </BarChart></ResponsiveContainer></div>
+                <div style={card}><h3 style={h3}>{c.dnrTitle}</h3>
+                  <ResponsiveContainer width="100%" height={180}><LineChart data={dayRows} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
+                    <CartesianGrid vertical={false} stroke="#f3f4f6" /><XAxis dataKey="label" tick={{ fontSize: 9, fill: "#6b7280" }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 9, fill: "#6b7280" }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ fontSize: 10, fontFamily: F }} formatter={v => [num(v, lang), c.dnr]} /><Line type="monotone" dataKey="dnr_dpmo" stroke="#d97706" strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls={false} />
+                  </LineChart></ResponsiveContainer></div>
+              </div>
+              <div style={{ ...card, overflowX: "auto" }}>
+                <table data-kpi="console-days" style={{ borderCollapse: "collapse", width: "100%" }}>
+                  <thead><tr><th style={{ ...th, ...left }}>{c.date}</th><th style={{ ...th, ...left }}>{c.weekCol}</th><th style={th}>{c.dispatched}</th><th style={th}>{c.delivered}</th><th style={th}>DNR</th><th style={th}>{c.dnr}</th><th style={th}>{c.rts}</th><th style={th}>{c.rtsPct}</th><th style={th}>RTS DPMO</th><th style={th}>{c.routes} ({c.completed}/{c.scheduled})</th><th style={th}>{c.amazonUpdated}</th></tr></thead>
+                  <tbody>{dayRows.map(d => (
+                    <tr key={d.service_date} data-day={d.service_date}><td style={{ ...td, ...left }}>{dmy(d.service_date)}</td><td style={{ ...td, ...left }}>{d.year_week}</td>
+                      <td style={td}>{num(d.dispatched, lang)}</td><td style={td}>{num(d.delivered, lang)}</td><td style={td}>{num(d.dnr, lang)}</td><td style={td}>{num(d.dnr_dpmo, lang)}</td><td style={td}>{num(d.rts_all, lang)}</td><td style={td}>{pct(d.rts_all_pct, lang)}</td><td style={td}>{num(d.rts_dpmo, lang)}</td>
+                      <td style={td}>{num(d.completed_routes, lang)}{d.routes_scheduled != null ? ` (${num(d.routes_completed, lang)}/${num(d.routes_scheduled, lang)})` : ""}</td><td style={td}>{when(d.metrics_updated, lang)}</td></tr>))}</tbody>
+                </table>
+              </div>
+            </>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+// ── Finanzas: libro de facturas (sólo finance/admin por RLS) ──
+function FinanceView({ station, lang, c }) {
+  const inv = useLoad(() => fetchInvoices(station), [station]);
+  const [open, setOpen] = useState(null);
+  const lines = useLoad(() => open ? fetchInvoiceLines(open) : [], [open]);
+  const rows = inv.data || [];
+  const byTab = useMemo(() => { const m = {}; rows.forEach(r => { const k = TAB_CODE[r.workflow_tab] || r.workflow_tab; m[k] = (m[k] || 0) + Number(r.amount || 0); }); return m; }, [rows]);
+  return (
+    <>
+      <Status st={inv} c={c} />
+      {inv.state === "ready" && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8, marginBottom: 12 }}>
+            {["AZ", "REV", "PR", "CO"].map(k => <Tile key={k} kpi={`fin-${k}`} label={c.tabs[k]} value={eur(byTab[k] ?? 0, lang)} sub={`${rows.filter(r => (TAB_CODE[r.workflow_tab] || r.workflow_tab) === k).length} ${c.lines}`} />)}
+            <Tile kpi="fin-total" label={c.total} value={eur(rows.reduce((s, r) => s + Number(r.amount || 0), 0), lang)} sub={`${rows.length} ${c.lines}`} />
+          </div>
+          <div style={{ ...card, overflowX: "auto" }}>
+            <h3 style={h3}>{c.ledger} · {station}</h3>
+            {!rows.length ? <div style={note}>{c.none}</div> : (
+              <table data-kpi="console-invoices" style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead><tr><th style={{ ...th, ...left }}>{c.invoiceWeek}</th><th style={{ ...th, ...left }}>{c.period}</th><th style={{ ...th, ...left }}>{c.invoiceDate}</th><th style={th}>{c.amount}</th><th style={{ ...th, ...left }}>{c.status}</th><th style={{ ...th, ...left }}>{c.paid}</th><th style={{ ...th, ...left }}>{c.expected}</th><th style={{ ...th, ...left }}>{c.disputeDue}</th><th style={{ ...th, ...left }}>{c.retrieved}</th></tr></thead>
+                <tbody>{rows.map(r => (
+                  <React.Fragment key={r.batch_id}>
+                    <tr data-batch={r.batch_id} onClick={() => setOpen(open === r.batch_id ? null : r.batch_id)} style={{ cursor: "pointer", background: open === r.batch_id ? "#fffbeb" : "transparent" }}>
+                      <td style={{ ...td, ...left }}><b>{r.invoice_week ? `W${r.invoice_week}` : "—"}</b></td>
+                      <td style={{ ...td, ...left }}>{dmy(r.service_period_start_v2 || r.service_period_start)} – {dmy(r.service_period_end)}</td>
+                      <td style={{ ...td, ...left }}>{dmy(r.invoice_date)}</td>
+                      <td style={{ ...td, fontWeight: 700 }}>{eur(r.amount, lang, r.currency)}</td>
+                      <td style={{ ...td, ...left }}><Badge tier={r.status === "PAID_V2" ? "GREAT" : r.status?.startsWith("PENDING") ? "FAIR" : undefined} label={c.tabs[TAB_CODE[r.workflow_tab]] || r.workflow_tab} /> <span style={note}>{r.status}</span></td>
+                      <td style={{ ...td, ...left }}>{dmy(r.payment_date)}</td><td style={{ ...td, ...left }}>{dmy(r.expected_payment_date)}</td><td style={{ ...td, ...left }}>{dmy(r.dispute_due_date)}{r.dispute_window_status ? ` (${r.dispute_window_status})` : ""}</td>
+                      <td style={{ ...td, ...left }}>{when(r.retrieved_at, lang)}</td>
+                    </tr>
+                    {open === r.batch_id && (
+                      <tr><td colSpan={9} style={{ padding: "8px 12px 14px", background: "#fafafa", borderBottom: "1px solid #e5e7eb" }}>
+                        <Status st={lines} c={c} />
+                        {lines.state === "ready" && (!lines.data.length ? <div style={note}>{c.noLines}</div> : ["summary", "detail"].map(sec => {
+                          const ls = lines.data.filter(l => l.section === sec); if (!ls.length) return null;
+                          return (<div key={sec} style={{ marginBottom: 8 }}><div style={{ ...note, fontWeight: 700, marginBottom: 4 }}>{sec === "summary" ? c.summaryLines : c.detailLines}</div>
+                            <table style={{ borderCollapse: "collapse" }}><thead><tr>{sec === "detail" && <th style={{ ...th, ...left }}>{c.date}</th>}<th style={{ ...th, ...left }}>{c.lines}</th><th style={th}>{c.qty}</th><th style={th}>{c.unit}</th><th style={th}>{c.net}</th><th style={th}>{c.tax}</th><th style={th}>{c.total}</th></tr></thead>
+                              <tbody>{ls.map(l => <tr key={l.line_no}>{sec === "detail" && <td style={{ ...td, ...left }}>{dmy(l.service_date)}</td>}<td style={{ ...td, ...left }}>{l.description}</td><td style={td}>{num(l.quantity, lang)}</td><td style={td}>{eur(l.unit_price, lang)}</td><td style={td}>{eur(l.net_amount, lang)}</td><td style={td}>{l.tax_rate == null ? "—" : `${num(l.tax_rate, lang)}%`}</td><td style={td}>{eur(l.total_amount, lang)}</td></tr>)}
+                                <tr><td colSpan={sec === "detail" ? 4 : 3} style={{ ...td, ...left, fontWeight: 700 }}>{c.total}</td><td style={{ ...td, fontWeight: 700 }}>{eur(ls.reduce((s, l) => s + Number(l.net_amount || 0), 0), lang)}</td><td style={td} /><td style={{ ...td, fontWeight: 700 }}>{eur(ls.reduce((s, l) => s + Number(l.total_amount || 0), 0), lang)}</td></tr></tbody></table></div>);
+                        }))}
+                      </td></tr>
+                    )}
+                  </React.Fragment>))}</tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+// ── Horas: bloques planificados por hoja de trabajo (ops/finance/admin) ──
+function HoursView({ station, rangeFrom, rangeTo, lang, c }) {
+  const fromIso = weekStartIso(rangeFrom), toIso = weekEndIso(rangeTo);
+  const hrs = useLoad(() => fetchHours(station, fromIso, toIso), [station, fromIso, toIso]);
+  const ws = useLoad(() => fetchWorksheetStatus(station, fromIso, toIso), [station, fromIso, toIso]);
+  const rows = hrs.data || [];
+  const tot = rows.reduce((a, r) => ({ routes: a.routes + Number(r.routes || 0), sup: a.sup + Number(r.suppressed_routes || 0), p: a.p + Number(r.planned_block_hours || 0), pn: a.pn + Number(r.planned_block_hours_not_suppressed || 0), ck: a.ck + Number(r.clocked_hours || 0) }), { routes: 0, sup: 0, p: 0, pn: 0, ck: 0 });
+  const wsByDay = useMemo(() => { const m = {}; (ws.data || []).forEach(r => { const k = r.service_date; m[k] = m[k] || { submitted: 0, completed: 0, disputed: 0, unverified: 0 }; ["submitted", "completed", "disputed", "unverified"].forEach(f => { m[k][f] += Number(r[f] || 0); }); }); return m; }, [ws.data]);
+  return (
+    <>
+      <Status st={hrs} c={c} />
+      {hrs.state === "ready" && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8, marginBottom: 12 }}>
+            <Tile kpi="hrs-routes" label={c.routes} value={num(tot.routes, lang)} sub={`${num(tot.sup, lang)} ${c.suppressed}`} />
+            <Tile kpi="hrs-planned" label={c.plannedH} value={num(tot.p, lang, 1)} />
+            <Tile kpi="hrs-planned-ns" label={c.notSuppH} value={num(tot.pn, lang, 1)} />
+            <Tile kpi="hrs-clocked" label={c.clockedH} value={num(tot.ck, lang, 1)} />
+          </div>
+          <div style={{ ...card, overflowX: "auto" }}>
+            <h3 style={h3}>{c.hoursTitle} · {station} · {rangeFrom} → {rangeTo}</h3>
+            {!rows.length ? <div style={note}>{c.none}</div> : (
+              <table data-kpi="console-hours" style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead><tr><th style={{ ...th, ...left }}>{c.date}</th><th style={{ ...th, ...left }}>{c.weekCol}</th><th style={{ ...th, ...left }}>{c.status}</th><th style={th}>{c.routes}</th><th style={th}>{c.suppressed}</th><th style={th}>{c.plannedH}</th><th style={th}>{c.notSuppH}</th><th style={th}>{c.clockedH}</th><th style={{ ...th, ...left }}>{c.wsStatus}</th></tr></thead>
+                <tbody>{rows.map((r, i) => { const w = wsByDay[r.service_date]; return (
+                  <tr key={i} data-day={r.service_date}><td style={{ ...td, ...left }}>{dmy(r.service_date)}</td><td style={{ ...td, ...left }}>{r.year_week}</td><td style={{ ...td, ...left }}>{r.status}</td>
+                    <td style={td}>{num(r.routes, lang)}</td><td style={td}>{num(r.suppressed_routes, lang)}</td><td style={td}>{num(r.planned_block_hours, lang, 2)}</td><td style={td}>{num(r.planned_block_hours_not_suppressed, lang, 2)}</td><td style={td}>{num(r.clocked_hours, lang, 2)}</td>
+                    <td style={{ ...td, ...left, color: "#6b7280" }}>{w ? `${w.submitted} ${c.submitted} · ${w.completed} ${c.completedWs} · ${w.disputed} ${c.disputed} · ${w.unverified} ${c.unverified}` : "—"}</td></tr>); })}</tbody>
+              </table>
+            )}
+            <div style={{ ...note, marginTop: 10 }}>{c.hoursNote}</div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+export default function ConsoleTab({ profile, stations, station, setStation, rangeFrom, rangeTo, lang, isMobile }) {
+  const c = CT[lang] || CT.en;
+  const [sub, setSub] = useState("station");
+  const canFin = roleAllows(profile, "finance"), canHrs = roleAllows(profile, "finance", "ops");
+  const subs = [["station", c.station], canFin && ["finance", c.finance], canHrs && ["hours", c.hours]].filter(Boolean);
+  const active = subs.some(s => s[0] === sub) ? sub : "station";
+  if (!rangeFrom || !rangeTo) return <div style={{ ...card, ...note }}>{c.none}</div>;
+  return (
+    <div data-view="console">
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
+        <select data-kpi="console-station" value={station} onChange={e => setStation(e.target.value)} style={{ fontSize: 11, fontWeight: 700, fontFamily: F, padding: "6px 10px", borderRadius: 6, border: "1px solid #e5e7eb", background: "#ffffff", color: "#111827" }}>
+          {(stations.length ? stations : [{ code: station, service_area_name: station }]).map(s => <option key={s.code} value={s.code}>{s.code} · {s.service_area_name}{s.program ? ` (${s.program})` : ""}</option>)}
+        </select>
+        <div role="group" style={{ display: "flex", gap: 2, background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 6, padding: 2 }}>
+          {subs.map(([k, l]) => <button key={k} className="dsp-pill" data-sub={k} aria-pressed={active === k} onClick={() => setSub(k)} style={{ background: active === k ? "#111827" : "transparent", border: "none", color: active === k ? "#ffffff" : "#4b5563", borderRadius: 4, padding: "5px 12px", cursor: "pointer", fontSize: 9, fontWeight: 700, fontFamily: F, letterSpacing: 0.5 }}>{l}</button>)}
+        </div>
+        <span style={{ ...note, marginLeft: isMobile ? 0 : "auto" }}>{c.source}</span>
+      </div>
+      {active === "station" && <StationView station={station} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} c={c} isMobile={isMobile} />}
+      {active === "finance" && (canFin ? <FinanceView station={station} lang={lang} c={c} /> : <div style={note}>{c.noAccess}</div>)}
+      {active === "hours" && (canHrs ? <HoursView station={station} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} c={c} /> : <div style={note}>{c.noAccess}</div>)}
+    </div>
+  );
+}

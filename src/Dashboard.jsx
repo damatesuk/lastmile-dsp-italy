@@ -1,4 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import ConsoleTab from "./ConsoleTab";
+import AuthGate, { useAuthCtx } from "./AuthGate";
+import { SUPABASE_ENABLED, fetchStations } from "./supabase";
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, AreaChart, Area, ReferenceLine, ComposedChart,
@@ -217,7 +220,7 @@ const T = {
     minCombined: "Min combined", severity: "Severity", defectMix: "Defect Mix",
     ncc: "NCC", late: "Late", latePlus15Label: "Late +15",
     severityLegend: "Severity: CRITICAL = 15+ GT15 defects · HIGH = 40+ combined · MEDIUM = 20+ combined",
-    tabGeo: "Geo View",
+    tabGeo: "Geo View", tabConsole: "DSP Console", programSsd: "SSD stations · Lighthouse", programAmzl: "DIT8 · AMZL · DSP Console", ariaProgram: "Programme / data source", signOut: "Sign out", consoleOnly: "DSP Console stations (AMZL) are monitored on the DSP Console page — Lighthouse pages cover the SSD stations only.",
     geoTitle: "Defects by Site & Attribution",
     geoMap: "Defect Map — Italy",
     geoFilter: "Defect Type Filter",
@@ -331,7 +334,7 @@ const T = {
     minCombined: "Min combinati", severity: "Gravità", defectMix: "Mix Difetti",
     ncc: "NCC", late: "Ritardo", latePlus15Label: "Ritardo +15",
     severityLegend: "Gravità: CRITICO = 15+ difetti GT15 · ALTO = 40+ combinati · MEDIO = 20+ combinati",
-    tabGeo: "Vista Geo",
+    tabGeo: "Vista Geo", tabConsole: "DSP Console", programSsd: "Stazioni SSD · Lighthouse", programAmzl: "DIT8 · AMZL · DSP Console", ariaProgram: "Programma / fonte dati", signOut: "Esci", consoleOnly: "Le stazioni DSP Console (AMZL) si monitorano nella pagina DSP Console — le pagine Lighthouse coprono solo le stazioni SSD.",
     geoTitle: "Difetti per Stazione e Attribuzione",
     geoMap: "Mappa Difetti — Italia",
     geoFilter: "Filtro Tipo Difetto",
@@ -433,7 +436,7 @@ const T = {
     minCombined: "Mín combinados", severity: "Severidad", defectMix: "Mix Defectos",
     ncc: "NCC", late: "Retraso", latePlus15Label: "Retraso +15",
     severityLegend: "Severidad: CRÍTICO = 15+ defectos GT15 · ALTO = 40+ combinados · MEDIO = 20+ combinados",
-    tabGeo: "Vista Geo",
+    tabGeo: "Vista Geo", tabConsole: "DSP Console", programSsd: "Estaciones SSD · Lighthouse", programAmzl: "DIT8 · AMZL · DSP Console", ariaProgram: "Programa / fuente de datos", signOut: "Salir", consoleOnly: "Las estaciones DSP Console (AMZL) se monitorizan en la página DSP Console — las páginas Lighthouse cubren sólo las estaciones SSD.",
     geoTitle: "Defectos por Sitio y Atribución",
     geoMap: "Mapa Defectos — Italia",
     geoFilter: "Filtro Tipo Defecto",
@@ -2219,7 +2222,7 @@ const pillStyle = (active, color, soft) => ({
   color: active ? (soft ? "#111827" : color) : "#4b5563",
   borderRadius:5, padding:"4px 10px", cursor:"pointer", fontSize:10, fontWeight:700, fontFamily:"Arial, Helvetica, sans-serif", transition:"all 0.15s",
 });
-function FilterBar({selectedYear,setSelectedYear,selectedDepots,setSelectedDepots,rangeFrom,rangeTo,setRange,yearPeriods,periodsInRange,withYear,coverage,t,isMobile}) {
+function FilterBar({selectedYear,setSelectedYear,selectedDepots,setSelectedDepots,rangeFrom,rangeTo,setRange,yearPeriods,periodsInRange,withYear,coverage,t,isMobile,hideStations=false}) {
   // Con todas seleccionadas, el primer clic en una estación la deja sola (lo que espera el usuario); después, cada clic añade/quita
   const toggleDepot = d => setSelectedDepots(prev => prev.length === ALL_DEPOTS.length ? [d] : prev.includes(d) ? (prev.length > 1 ? prev.filter(x=>x!==d) : prev) : [...prev, d]);
   const allSelected = selectedDepots.length === ALL_DEPOTS.length;
@@ -2238,7 +2241,7 @@ function FilterBar({selectedYear,setSelectedYear,selectedDepots,setSelectedDepot
           ))}
         </div>
         {!isMobile&&<div style={{width:1,height:24,background:"#e5e7eb"}}/>}
-        <div role="group" aria-label={t("ariaStation")} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+        <div role="group" aria-label={t("ariaStation")} style={{display:hideStations?"none":"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
           <span style={lab}>{t("stationMulti")}</span>
           <button className="dsp-pill" aria-pressed={allSelected} onClick={()=>setSelectedDepots([...ALL_DEPOTS])} style={pillStyle(allSelected, "#111827", true)}>{t("allStations")}</button>
           {ALL_DEPOTS.map(d=>{const a=selectedDepots.includes(d);return(<button key={d} className="dsp-pill" aria-pressed={a} onClick={()=>toggleDepot(d)} style={pillStyle(a, DEPOT_COLORS[d])}><span aria-hidden="true" style={{display:"inline-block",width:6,height:6,borderRadius:"50%",background:a?DEPOT_COLORS[d]:"#9ca3af",marginRight:5,verticalAlign:"middle"}}/>{d}</button>);})}
@@ -2251,9 +2254,9 @@ function FilterBar({selectedYear,setSelectedYear,selectedDepots,setSelectedDepot
           <select id="wk-to" aria-label={`${t("weeks")} →`} data-kpi="wk-to" value={rangeTo} onChange={e=>setRange(null, e.target.value)} style={ss}>{yearPeriods.map(p=><option key={p.key} value={p.key}>{optLabel(p)}</option>)}</select>
           <button className="dsp-pill" title={t("resetWeeksTitle")} onClick={()=>{ if(first&&last) setRange(first,last); }} style={{...pillStyle(false,"#111827",true),fontWeight:600,fontSize:9,padding:"4px 8px"}}>↺ {t("resetWeeks")}</button>
         </div>
-        <div data-kpi="scope-summary" style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedYear==="ALL"?"2025+2026":selectedYear} · {selectedDepots.length}/{ALL_DEPOTS.length} {t("stations")}{allSelected?"":` (${selectedDepots.join(" + ")})`} · <b>{periodsInRange.length}</b> {periodsInRange.length === 1 ? t("period") : t("periods")}</div>
+        <div data-kpi="scope-summary" style={{marginLeft:"auto",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedYear==="ALL"?"2025+2026":selectedYear}{hideStations?"":` · ${selectedDepots.length}/${ALL_DEPOTS.length} ${t("stations")}${allSelected?"":` (${selectedDepots.join(" + ")})`}`} · <b>{periodsInRange.length}</b> {periodsInRange.length === 1 ? t("period") : t("periods")}</div>
       </div>
-      {coverage && <div data-kpi="coverage" style={{padding:isMobile?"0 16px 8px":"0 32px 8px",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>{t("coverage")}: {coverage}</div>}
+      {coverage && !hideStations && <div data-kpi="coverage" style={{padding:isMobile?"0 16px 8px":"0 32px 8px",fontSize:9,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",lineHeight:1.6}}>{t("coverage")}: {coverage}</div>}
     </div>
   );
 }
@@ -2464,6 +2467,17 @@ const GEO_TYPES = ["late", "late_gt15", "ftfdf", "ftpdf", "pdnr", "fdnr", "ftdc"
 function DashboardInner() {
   const isMobile = useIsMobile();
   const [selectedView, setSelectedView] = useState("goals");
+  // ── Programa / fuente: "ssd" = estaciones Lighthouse (pestañas existentes); "amzl" = DSP Console (DIT8) vía Supabase ──
+  const auth = useAuthCtx();
+  const [program, setProgram] = useState("ssd");
+  const [consoleStation, setConsoleStation] = useState("DIT8");
+  const [consoleStations, setConsoleStations] = useState([]);
+  useEffect(() => {
+    if (!SUPABASE_ENABLED || !auth.profile) return;
+    let alive = true;
+    fetchStations().then(rows => { if (!alive) return; const vis = rows.filter(r => r.active !== false); setConsoleStations(vis); if (vis.length && !vis.some(r => r.code === consoleStation)) setConsoleStation(vis[0].code); }).catch(() => {});
+    return () => { alive = false; };
+  }, [auth.profile]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selectedYear, setSelectedYear] = useState(2026);
   const [lang, setLang] = useState("en");
   const t = key => T[lang]?.[key] ?? T["en"][key] ?? key;
@@ -2793,18 +2807,26 @@ function DashboardInner() {
             <div data-kpi="header-range" style={{fontSize:isMobile?10:12,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",marginTop:isMobile?4:6}}>{rangeLabel} / {yearLabel} · {periodsInRange.length} {periodsInRange.length === 1 ? t("period") : t("periods")}</div>
           </div>
           <div style={{display:"flex",gap:10,alignItems:"flex-start",width:isMobile?"100%":"auto",justifyContent:isMobile?"space-between":"flex-end"}}>
+            {SUPABASE_ENABLED && (
+              <select data-kpi="program" aria-label={t("ariaProgram")} value={program} onChange={e=>setProgram(e.target.value)} style={{fontSize:10,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif",padding:"5px 8px",borderRadius:6,border:"1px solid #e5e7eb",background:"#ffffff",color:"#111827",maxWidth:isMobile?160:260}}>
+                <option value="ssd">{t("programSsd")}</option>
+                <option value="amzl">{t("programAmzl")}</option>
+              </select>
+            )}
             <div role="group" aria-label={t("ariaLang")} style={{display:"flex",gap:2,background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:6,padding:2}}>
               {LANGS.map(l=>(<button key={l.code} className="dsp-pill" aria-pressed={lang===l.code} lang={l.code} onClick={()=>setLang(l.code)} style={{background:lang===l.code?"#e5e7eb":"transparent",border:"none",color:lang===l.code?"#111827":"#4b5563",borderRadius:4,padding:"4px 8px",cursor:"pointer",fontSize:9,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:0.5,transition:"all 0.15s"}}>{l.label}</button>))}
             </div>
             <div style={{background:"#ffffff",border:"1px solid #e5e7eb",borderRadius:8,padding:isMobile?"8px 12px":"10px 16px",textAlign:"right"}}>
               <div style={{fontSize:8,color:"#6b7280",fontFamily:"Arial, Helvetica, sans-serif",letterSpacing:1.5,textTransform:"uppercase",marginBottom:4}}>{t("latestInRange")}</div>
               <div data-kpi="latest-in-range" style={{fontSize:isMobile?18:22,fontWeight:800,color:"#b45309",fontFamily:"Arial, Helvetica, sans-serif"}}>{latestWeekLabel}</div>
-              <div data-kpi="header-stations" style={{fontSize:isMobile?9:10,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{selectedDepots.length} {t("stations")}{allSelected?"":` · ${selectedDepots.join(" + ")}`}</div>
+              <div data-kpi="header-stations" style={{fontSize:isMobile?9:10,color:"#4b5563",fontFamily:"Arial, Helvetica, sans-serif"}}>{program==="amzl"?`${consoleStation} · AMZL`:`${selectedDepots.length} ${t("stations")}${allSelected?"":` · ${selectedDepots.join(" + ")}`}`}</div>
+              {SUPABASE_ENABLED && auth.session && <button data-kpi="sign-out" className="dsp-pill" onClick={auth.signOut} title={auth.session.user?.email} style={{marginTop:6,background:"transparent",border:"1px solid #e5e7eb",color:"#6b7280",borderRadius:4,padding:"3px 8px",cursor:"pointer",fontSize:9,fontWeight:700,fontFamily:"Arial, Helvetica, sans-serif"}}>{t("signOut")} · {auth.profile?.role}</button>}
             </div>
           </div>
         </div>
         <div role="group" aria-label={t("ariaTabs")} style={{display:"flex",gap:4,marginTop:isMobile?14:18,overflowX:isMobile?"auto":"visible",flexWrap:isMobile?"nowrap":"wrap",paddingBottom:isMobile?4:0,WebkitOverflowScrolling:"touch"}}>
-          {[{key:"goals",l:"tabGoals"},{key:"pip",l:"tabPip"},{key:"overview",l:"tabOverview"},{key:"depots",l:"tabDepots"},{key:"upstream",l:"tabUpstream"},{key:"cycles",l:"tabCycles"},{key:"ncc",l:"tabNcc"},{key:"late",l:"tabLate"},{key:"scorecard",l:"tabScorecard"},{key:"productivity",l:"tabProductivity"},{key:"windows",l:"tabWindows"},{key:"flow",l:"tabFlow"},{key:"geo",l:"tabGeo"}].map(tab=>{
+          {program==="amzl" && (<button className="dsp-pill" data-tab="console" aria-pressed={true} style={{...tabStyle(true),background:"#fff7ed",borderColor:"#ea580c",color:"#9a3412"}}><span style={{display:"inline-block",width:6,height:6,borderRadius:"50%",background:"#ea580c",marginRight:5,verticalAlign:"middle"}}/>{t("tabConsole")} · {consoleStation}</button>)}
+          {program==="ssd" && [{key:"goals",l:"tabGoals"},{key:"pip",l:"tabPip"},{key:"overview",l:"tabOverview"},{key:"depots",l:"tabDepots"},{key:"upstream",l:"tabUpstream"},{key:"cycles",l:"tabCycles"},{key:"ncc",l:"tabNcc"},{key:"late",l:"tabLate"},{key:"scorecard",l:"tabScorecard"},{key:"productivity",l:"tabProductivity"},{key:"windows",l:"tabWindows"},{key:"flow",l:"tabFlow"},{key:"geo",l:"tabGeo"}].map(tab=>{
             const isSpecial = tab.key==="goals"||tab.key==="pip"||tab.key==="ncc"||tab.key==="late"||tab.key==="scorecard"||tab.key==="productivity"||tab.key==="windows"||tab.key==="flow"||tab.key==="geo";
             const isActive = selectedView===tab.key;
             const specialColors = tab.key==="goals"?{bg:"#111827",border:"#111827",text:"#ffffff",dot:"#2a78d6"}:tab.key==="pip"?{bg:"#fef2f2",border:"#dc2626",text:"#b91c1c",dot:"#dc2626"}:tab.key==="ncc"?{bg:"#fff7ed",border:"#ea580c",text:"#ea580c",dot:"#ea580c"}:tab.key==="late"?{bg:"#eef2ff",border:"#4f46e5",text:"#4338ca",dot:"#4f46e5"}:tab.key==="productivity"?{bg:"#fffbeb",border:"#d97706",text:"#b45309",dot:"#d97706"}:tab.key==="windows"?{bg:"#ecfeff",border:"#0e7490",text:"#0e7490",dot:"#0e7490"}:tab.key==="flow"?{bg:"#f0fdfa",border:"#0f766e",text:"#0f766e",dot:"#0f766e"}:tab.key==="geo"?{bg:"#f5f3ff",border:"#7c3aed",text:"#6d28d9",dot:"#7c3aed"}:{bg:"#f0fdf4",border:"#16a34a",text:"#15803d",dot:"#16a34a"};
@@ -2816,9 +2838,14 @@ function DashboardInner() {
       </div>
 
       {/* FILTER BAR */}
-      <FilterBar selectedYear={selectedYear} setSelectedYear={changeYear} selectedDepots={selectedDepots} setSelectedDepots={setSelectedDepots} rangeFrom={rangeFrom} rangeTo={rangeTo} setRange={setRange} yearPeriods={yearPeriods} periodsInRange={periodsInRange} withYear={withYear} coverage={coverage} t={t} isMobile={isMobile} />
+      <FilterBar selectedYear={selectedYear} setSelectedYear={changeYear} selectedDepots={selectedDepots} setSelectedDepots={setSelectedDepots} rangeFrom={rangeFrom} rangeTo={rangeTo} setRange={setRange} yearPeriods={yearPeriods} periodsInRange={periodsInRange} withYear={withYear} coverage={coverage} t={t} isMobile={isMobile} hideStations={program==="amzl"} />
 
-      <div style={{padding:isMobile?"16px":"24px 32px"}}>
+      {program==="amzl" && (
+        <div style={{padding:isMobile?"16px":"24px 32px"}}>
+          <ConsoleTab profile={auth.profile} stations={consoleStations} station={consoleStation} setStation={setConsoleStation} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} isMobile={isMobile} />
+        </div>
+      )}
+      <div style={{padding:isMobile?"16px":"24px 32px",display:program==="amzl"?"none":undefined}}>
         {/* OVERVIEW */}
         {selectedView==="goals"&&(
           <ScorecardTab selectedDepots={selectedDepots} allSelected={allSelected} yearPeriods={yearPeriods} periodsInRange={periodsInRange} withYear={withYear} focus={focus} setFocus={setFocus} scMode={scMode} setScMode={setScMode} t={t} isMobile={isMobile} lang={lang} />
@@ -3774,5 +3801,6 @@ function DashboardInner() {
 
 // ─── EXPORT: dashboard protegido por contraseña ─────────────────────
 export default function Dashboard() {
-  return <PasswordGate><DashboardInner /></PasswordGate>;
+  // Con Supabase configurado (VITE_SUPABASE_URL/ANON_KEY) la puerta es Supabase Auth para TODO el dashboard; si no, la contraseña compartida.
+  return SUPABASE_ENABLED ? <AuthGate><DashboardInner /></AuthGate> : <PasswordGate><DashboardInner /></PasswordGate>;
 }

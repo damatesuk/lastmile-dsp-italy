@@ -1,0 +1,4 @@
+[
+  {"station": "DIT8", "week": "2026-W50", "source": "console walkthrough 22/12/2026", "expect": {"overall_tier": "POOR", "dcr": 0.8975, "cc": 0.9775, "dispatched": 4628, "delivered": 4146}},
+  {"station": "DIT8", "week": "2026-W49", "source": "console walkthrough 22/12/2026", "expect": {"overall_tier": "FAIR", "dispatched": 2043, "delivered": 1486}}
+]

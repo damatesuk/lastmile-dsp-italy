@@ -1,0 +1,99 @@
+# -*- coding: utf-8 -*-
+"""Reproduce una ejecución del colector a partir de los fixtures (sin red) y la carga en un Supabase/PostgREST real.
+Uso: SUPABASE_URL=http://127.0.0.1:3001 SUPABASE_SERVICE_KEY=<jwt> python3 tests/replay_fixtures.py [--twice]
+Sirve como prueba de extremo a extremo del esquema, del cargador y de las vistas."""
+import datetime as dt
+import json
+import os
+import sys
+import hashlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+F = ROOT / "tests" / "fixtures"
+from dspc import config, parsing, cli  # noqa: E402
+from dspc.artifacts import ArtifactStore  # noqa: E402
+from dspc.sources import performance, invoices, harmony, home  # noqa: E402
+
+
+def load(name):
+    return json.loads((F / name).read_text(encoding="utf-8"))
+
+
+def build_run(run_root: Path):
+    run_id = "replay-" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S")
+    run_dir = run_root / "runs" / run_id
+    (run_dir / "rows").mkdir(parents=True, exist_ok=True)
+    store = ArtifactStore(run_root / "raw", run_id)
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    # artefactos crudos (como los guardaría collect())
+    q_body = (F / "getData_quality_W50-W51.json").read_bytes()
+    s_body = (F / "getData_safety_W50-W51.json").read_bytes()
+    d_body = (F / "getData_daily_1220-1221.json").read_bytes()
+    store.save("performance.dsp_station_weekly_quality", "DIT8", "range", "2026-W50..2026-W51", {"path": performance.GETDATA}, q_body, row_count=1)
+    store.save("performance.dsp_station_weekly_safety", "DIT8", "range", "2026-W50..2026-W51", {"path": performance.GETDATA}, s_body, row_count=1)
+    store.save("performance.dsp_daily_supplemental_quality", "DIT8", "range", "2026-12-20..2026-12-21", {"path": performance.GETDATA}, d_body, row_count=2)
+    ws_body = (F / "worksheets_2026-12-21.json").read_bytes()
+    store.save("harmony.worksheets", "DIT8", "day", "2026-12-21", {"path": harmony.WORKSHEETS}, ws_body, row_count=2)
+    zip_body = (F / "dspWeeklyReport_2026-12-20.zip").read_bytes()
+    store.save("harmony.weekly_zip", "DIT8", "week", "2026-W52", {"path": harmony.WEEKLY_ZIP}, zip_body, ext="zip")
+    w49_batch = (F / "batch_details_w49.json").read_bytes()
+    store.save("invoices.getBatchDetails", "DIT8", "batch", load("invoices_table_completato.json")["rows"][0]["batchId"], {"path": "getBatchDetails"}, w49_batch)
+    wsum = (F / "work_summaries_week.json").read_bytes()
+    store.save("home.work_summaries", "DIT8", "range", "2026-12-20..2026-12-21", {"path": "getWorkSummaries"}, (F / "getWorkSummaries.json").read_bytes())
+    store.save("harmony.work_summaries", "DIT8", "week", "2026-W52", {"path": harmony.SUMMARIES}, wsum)
+
+    # filas normalizadas
+    q = parsing.table_rows(load("getData_quality_W50-W51.json"))["dsp_station_weekly_quality"]
+    s = parsing.table_rows(load("getData_safety_W50-W51.json"))["dsp_station_weekly_safety"]
+    sc = performance.scorecard_rows("DIT8", q, s, retrieved_at=now)
+    have = {r["year_week"] for r in sc}
+    for wk in config.weeks_between("2026-W50", "2026-W51"):
+        if wk not in have:
+            sc.append({"station": "DIT8", "year_week": wk, "availability": "missing", "payload": {}, "content_hash": hashlib.sha256(wk.encode()).hexdigest(), "retrieved_at": now})
+    cli._write_rows(run_dir, "station_week_scorecard", sc)
+    daily = performance.supplemental_rows("DIT8", parsing.table_rows(load("getData_daily_1220-1221.json"))["dsp_daily_supplemental_quality"], "day", retrieved_at=now)
+    cli._write_rows(run_dir, "station_metrics_daily", daily)
+    # semana W52 a partir de los días (la supplemental semanal no está en fixtures): no se inventa → se omite station_metrics_weekly
+    routes, execs = harmony.worksheet_rows("DIT8", load("worksheets_2026-12-21.json"), retrieved_at=now)
+    cli._write_rows(run_dir, "worksheet_routes", routes)
+    cli._write_rows(run_dir, "worksheet_route_executions", execs)
+    members = parsing.read_weekly_zip(zip_body)
+    cli._write_rows(run_dir, "harmony_weekly_files", harmony.weekly_file_rows("DIT8", members, retrieved_at=now))
+    w49 = load("invoices_table_completato.json")["rows"][0]
+    r49 = invoices.invoice_row("COMPLETATO", w49, load("batch_details_w49.json"), load("invoice_details_w49.json"), [], retrieved_at=now)
+    w50 = load("invoices_table_pronto.json")["rows"][0]
+    r50 = invoices.invoice_row("PRONTO PER IL PAGAMENTO", w50, None, None, None, retrieved_at=now)
+    cli._write_rows(run_dir, "invoices", [r49, r50])
+    cli._write_rows(run_dir, "invoice_status_observations", [invoices.status_observation(r49, now), invoices.status_observation(r50, now)])
+    # PDF: el fixture es el texto ya extraído (el PDF real no se guarda en el repo) → se sustituye el extractor
+    sample_text = (F / "invoice_pdf_text_sample.txt").read_text(encoding="utf-8")
+    invoices.pdf_text = lambda data: sample_text
+    doc, lines = invoices.document_and_lines(r49, sample_text.encode("utf-8"))
+    cli._write_rows(run_dir, "invoice_documents", [doc])
+    cli._write_rows(run_dir, "invoice_lines", lines)
+    # home → resumen de trabajo diario (tabla dsp-station-daily-work-summaries)
+    wsum_rows = parsing.table_rows(load("getWorkSummaries.json")).get("dsp-station-daily-work-summaries", [])
+    cli._write_rows(run_dir, "work_summaries_daily", home.work_summary_rows("DIT8", wsum_rows, retrieved_at=now))
+    # harmony → estado de hojas de trabajo por día/proveedor (misma lógica que fetch_status_week, sin red)
+    status_rows = []
+    for day, by_prov in load("work_summaries_week.json").items():
+        d = dt.date.fromisoformat(day)
+        for prov, c in (by_prov or {}).items():
+            status_rows.append({"station": "DIT8", "service_date": d.isoformat(), "year_week": config.week_key(d), "provider_id": prov,
+                                "unverified": c.get("unverified"), "completed": c.get("completed"), "submitted": c.get("submitted"),
+                                "disputed": c.get("disputed"), "dispute_resolved": c.get("disputeResolved"), "payload": c, "content_hash": hashlib.sha256(json.dumps(c, sort_keys=True).encode()).hexdigest()})
+    cli._write_rows(run_dir, "worksheet_status_daily", status_rows)
+    idx = store.flush_index()
+    (run_dir / "collect.json").write_text(json.dumps({"station": "DIT8", "from": "2026-W50", "to": "2026-W52", "sources": ["replay"], "artifacts_index": str(idx), "finished_at": now}, indent=1))
+    return run_dir
+
+
+if __name__ == "__main__":
+    settings = config.Settings({"SUPABASE_URL": os.environ["SUPABASE_URL"], "SUPABASE_SERVICE_KEY": os.environ["SUPABASE_SERVICE_KEY"], "SUPABASE_REST_PREFIX": os.environ.get("SUPABASE_REST_PREFIX", "/rest/v1"), "DSPC_STATE_DIR": "/tmp/dspc-replay"})
+    run_dir = build_run(Path("/tmp/dspc-replay"))
+    times = 2 if "--twice" in sys.argv else 1
+    for i in range(times):
+        rid, summary = cli.load_run(settings, run_dir, command="replay")
+        print(f"run {i + 1}: {rid}\n" + json.dumps(summary, indent=1, ensure_ascii=False))

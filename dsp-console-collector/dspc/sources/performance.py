@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""Performance → getData: scorecard semanal, seguridad, tabla DA semanal, métricas suplementarias diarias/semanales.
+Límites observados (22/12/2026): Weekly ≤ 6 semanas por llamada, Daily ≤ 7 días (más → HTTP 400)."""
+import datetime as dt
+import json
+
+from ..artifacts import content_hash
+from ..config import chunks, weeks_between, week_key, parse_week_key, week_range
+from ..parsing import table_rows, iso_dt, week_key_from_data_date
+from ..session import ApiError
+
+WEEKLY_CHUNK = 6
+DAILY_CHUNK = 7
+GETDATA = "/performance/api/v1/getData"
+WEEKLY_SETS = ["dsp_station_weekly_quality", "dsp_station_weekly_safety", "dsp_weekly_psb", "dsp_station_weekly_safety_netradyne"]
+DA_SETS = ["da_dsp_station_weekly_performance", "da_dsp_station_weekly_quality"]
+
+
+def _get_set(sess, store, dataset, station, dsp_code, time_frame, frm, to, extra=None, period_kind="range"):
+    params = {"dataSetId": dataset, "dsp": dsp_code, "from": frm, "station": station, "timeFrame": time_frame, "to": to}
+    if extra:
+        params.update(extra)
+    try:
+        data, body = sess.get_json(GETDATA, params)
+    except ApiError as e:
+        store.save(f"performance.{dataset}", station, period_kind, f"{frm}..{to}", {"path": GETDATA, "params": params}, (e.body or "").encode(),
+                   http_status=e.status, outcome="error", note=str(e)[:200])
+        raise
+    tables = table_rows(data)
+    rows = tables.get(dataset, [])
+    store.save(f"performance.{dataset}", station, period_kind, f"{frm}..{to}", {"path": GETDATA, "params": params}, body,
+               row_count=len(rows), outcome="ok" if rows else "empty")
+    return rows
+
+
+def fetch_weekly(sess, store, station, dsp_code, k_from, k_to, datasets=WEEKLY_SETS, dsp_id=None, program="AMZL"):
+    """Devuelve {dataset: [rows]} para las semanas k_from..k_to (en bloques de 6)."""
+    out = {d: [] for d in datasets}
+    keys = weeks_between(k_from, k_to)
+    for block in chunks(keys, WEEKLY_CHUNK):
+        for ds in datasets:
+            extra = {"dspId": dsp_id, "program": program} if ds == "da_dsp_station_weekly_performance" and dsp_id else None
+            out[ds].extend(_get_set(sess, store, ds, station, dsp_code, "Weekly", block[0], block[-1], extra))
+    return out
+
+
+def fetch_daily(sess, store, station, dsp_code, d_from, d_to, dataset="dsp_daily_supplemental_quality"):
+    rows = []
+    days = [d_from + dt.timedelta(days=i) for i in range((d_to - d_from).days + 1)]
+    for block in chunks(days, DAILY_CHUNK):
+        rows.extend(_get_set(sess, store, dataset, station, dsp_code, "Daily", block[0].isoformat(), block[-1].isoformat()))
+    return rows
+
+
+# ── normalización a filas de tablas ──
+def _f(v):
+    return None if v in (None, "", "null") else float(v)
+
+
+def _i(v):
+    return None if v in (None, "", "null") else int(float(v))
+
+
+def scorecard_rows(station, quality_rows, safety_rows, artifact_id=None, retrieved_at=None):
+    """Une calidad y seguridad por semana → filas de dsp.station_week_scorecard."""
+    saf = {week_key_from_data_date(r.get("data_date") or r.get("date")): r for r in safety_rows}
+    out = []
+    for q in quality_rows:
+        wk = week_key_from_data_date(q.get("data_date"))
+        s = saf.get(wk, {})
+        row = {
+            "station": station, "year_week": wk,
+            "overall_score": _f(q.get("dsp_metric")), "overall_tier": q.get("dsp_tier"), "final_tier": q.get("dsp_final_tier"),
+            "dcr": _f(q.get("dcr_metric")), "dcr_tier": q.get("dcr_tier"),
+            "dnr_dpmo": _i(q.get("dnr_dpmo_metric")), "dnr_dpmo_tier": q.get("dnr_dpmo_tier"), "ndnr_dpmo": _i(q.get("ndnr_dpmo")), "ndnr_dpmo_tier": q.get("ndnr_dpmo_tier"),
+            "pod": _f(q.get("pod_metric")), "pod_tier": q.get("pod_tier"), "cc": _f(q.get("cc_metric")), "cc_tier": q.get("cc_tier"),
+            "cdf_dpmo": _i(q.get("cdf_dpmo")), "cdf_dpmo_tier": q.get("cdf_dpmo_tier"),
+            "customer_delivery_feedback": _f(q.get("customer_delivery_feedback_metric")), "customer_delivery_feedback_tier": q.get("customer_delivery_feedback_tier"),
+            "dsc_dpmo": _i(q.get("dsc_dpmo")), "dsc_dpmo_tier": q.get("dsc_dpmo_tier"),
+            "quality_score": _f(q.get("quality_swc_category_score")), "quality_metric": _f(q.get("quality_swc_category_metric")), "quality_tier": q.get("quality_swc_category_tier"),
+            "safety_score": _f(q.get("safety_compl_category_score")), "safety_tier": q.get("safety_compl_category_tier"), "team_tier": q.get("cf_team_category_tier"),
+            "dvic_compliance": _f(s.get("dvic_compliance")), "dvic_score": _f(s.get("dvic_score")), "dvic_tier": s.get("dvic_tier"), "vsa_score": _f(s.get("vsa_score")), "safety_status": s.get("status"),
+            "delivered": _i(q.get("delivered_count")), "dispatched": _i(q.get("dispatched_count")),
+            "source_last_updated": q.get("last_updated_time"), "safety_last_updated": s.get("last_updated_time"),
+            "payload": q, "safety_payload": s or None, "availability": "published",
+        }
+        row["content_hash"] = content_hash({"q": q, "s": s})
+        if artifact_id:
+            row["artifact_id"] = artifact_id
+        if retrieved_at:
+            row["retrieved_at"] = retrieved_at
+        out.append(row)
+    return out
+
+
+SUPP_FIELDS = {
+    "dispatched": "dispatched", "delivered": "delivered", "dnr": "dnr", "dnr_dpmo": "dnr_dpmo",
+    "rts_all": "return_to_station_all", "rts_all_pct": "rts_all_percent", "rts_dpmo": "rts_dpmo",
+    "rts_bc": "return_to_station_bc", "rts_cu": "return_to_station_cu", "rts_nsl": "return_to_station_nsl", "rts_oodt": "return_to_station_oodt",
+    "rts_uta": "return_to_station_uta", "rts_utl": "return_to_station_utl", "rts_other": "rts_other",
+    "delivery_attempt": "delivery_attempt", "delivery_attempt_pct": "delivery_attempt_percent", "delivery_success": "delivery_success",
+    "delivery_success_dsp": "delivery_success_dsp", "first_day_delivery_success_pct": "first_day_delivery_success_percent",
+    "pod_opportunity": "pod_opportunity", "pod_success": "pod_success", "pod_bypass": "pod_bypass", "pod_success_rate": "pod_success_rate",
+    "pod_inappropriate_photos": "pod_inappropriate_photos", "pde_photos_taken": "pde_photos_taken",
+    "shipment_zone_per_hour": "shipment_zone_per_hour", "completed_routes": "completed_routes", "next_day_routes": "next_day_routes",
+    "transferred_out": "transferred_out", "rejected_packages": "rejected_packages", "packages_not_on_van": "packages_not_on_van",
+    "address_not_found": "address_not_found", "customer_not_available": "customer_not_available", "payment_not_ready": "payment_not_ready",
+    "unbucketed_delivery_misses": "unbucketed_delivery_misses",
+}
+INT_FIELDS = {"dispatched", "delivered", "dnr", "dnr_dpmo", "rts_all", "rts_dpmo", "rts_bc", "rts_cu", "rts_nsl", "rts_oodt", "rts_uta", "rts_utl", "rts_other",
+              "delivery_attempt", "pod_opportunity", "pod_success", "pod_bypass", "pod_inappropriate_photos", "pde_photos_taken", "completed_routes", "next_day_routes",
+              "transferred_out", "rejected_packages", "packages_not_on_van", "address_not_found", "customer_not_available", "payment_not_ready", "unbucketed_delivery_misses"}
+
+
+def supplemental_rows(station, rows, grain, artifact_id=None, retrieved_at=None):
+    """Filas de dsp.station_metrics_daily (grain='day') o _weekly (grain='week')."""
+    out = []
+    for r in rows:
+        dd = r.get("data_date")
+        row = {"station": station}
+        if grain == "day":
+            d = dt.date.fromisoformat(dd[:10])
+            row["service_date"] = d.isoformat()
+            row["year_week"] = week_key(d)
+        else:
+            row["year_week"] = week_key_from_data_date(dd)
+        for col, src in SUPP_FIELDS.items():
+            v = r.get(src)
+            row[col] = (_i(v) if col in INT_FIELDS else _f(v))
+        row["source_last_updated"] = r.get("last_updated_time")
+        row["payload"] = r
+        row["content_hash"] = content_hash(r)
+        if artifact_id:
+            row["artifact_id"] = artifact_id
+        if retrieved_at:
+            row["retrieved_at"] = retrieved_at
+        out.append(row)
+    return out
+
+
+def da_rows(station, perf_rows, quality_rows, artifact_id=None, retrieved_at=None):
+    """Tabla semanal de conductores: performance y quality traen las mismas columnas; se prefiere performance y se completa con quality."""
+    by = {}
+    for src in (quality_rows, perf_rows):
+        for r in src:
+            k = (week_key_from_data_date(r.get("data_date")), r.get("transporter_id"))
+            by.setdefault(k, {}).update({kk: vv for kk, vv in r.items() if vv is not None})
+    out = []
+    for (wk, tid), r in by.items():
+        row = {"station": station, "year_week": wk, "transporter_id": tid, "da_name": r.get("da_name"), "provider_id": r.get("provider_id"),
+               "delivered": _i(r.get("delivered")), "dispatched": _i(r.get("dispatched")), "dnr": _i(r.get("dnr")), "dnr_dpmo": _i(r.get("dnr_dpmo_metric")),
+               "ndnr_dpmo": _i(r.get("ndnr_dpmo")), "dcr": _f(r.get("dcr_metric")), "pod": _f(r.get("pod_metric")), "cc": _f(r.get("cc_metric")),
+               "cdf_dpmo": _i(r.get("cdf_dpmo")), "customer_delivery_feedback": _f(r.get("customer_delivery_feedback_metric")), "dsc_dpmo": _i(r.get("dsc_dpmo")),
+               "escalations_count": _i(r.get("escalations_count")), "source_last_updated": r.get("last_updated_time"), "payload": r, "content_hash": content_hash(r)}
+        if artifact_id:
+            row["artifact_id"] = artifact_id
+        if retrieved_at:
+            row["retrieved_at"] = retrieved_at
+        out.append(row)
+    return out
+
+
+def page_manifest(sess, store, page_ids=("dsp_dashboard_overview", "station_dsp_metrics", "dsp_delivery_overview")):
+    """Manifiesto de datasets/campos a partir de getPageConfig (declarativo)."""
+    out = {}
+    for pid in page_ids:
+        try:
+            data, body = sess.get_json("/performance/api/v1/getPageConfig", {"page": pid})
+        except ApiError as e:
+            out[pid] = {"error": str(e)}
+            continue
+        store.save(f"performance.pageConfig.{pid}", None, "snapshot", pid, {"path": "/performance/api/v1/getPageConfig", "params": {"page": pid}}, body)
+        pc = (data or {}).get("pageConfiguration") or {}
+        out[pid] = {
+            "title": (pc.get("pageTemplate") or {}).get("title"),
+            "dataSources": [{"id": d.get("id"), "dateConfig": d.get("dateConfig")} for d in pc.get("dataSources") or []],
+            "tabs": [{"id": t.get("id"), "timeFrame": t.get("timeFrame"), "dataSourceIds": t.get("dataSourceIds"), "picker": t.get("timePicker")} for t in pc.get("tabTemplates") or []],
+            "tables": [{"id": t.get("id"), "table": (t.get("dataSource") or {}).get("ddbTable"), "csv": bool(t.get("csvDownloadFormat")),
+                        "columns": [{"field": c.get("field") or c.get("dataField") or c.get("key"), "title": c.get("title") or c.get("header")} for c in t.get("columns") or []]} for t in pc.get("tableTemplates") or []],
+            "scores": [{"id": s.get("id"), "title": s.get("title"), "value": s.get("scoreValue"), "tier": s.get("tierValue"), "table": (s.get("dataSource") or {}).get("ddbTable")} for s in pc.get("scoreTemplates") or []],
+            "scoreSummaries": [{"id": s.get("id"), "table": (s.get("dataSource") or {}).get("ddbTable"), "categories": [c.get("title") for c in s.get("categories") or []]} for s in pc.get("scoreSummaryTemplates") or []],
+        }
+    return out

@@ -1,0 +1,15 @@
+Fattura
+Numero Fattura: INV-ITCC3T14-0000001
+Data fattura: 05/12/2026
+Riepilogo
+Sameday Parcel - Block of 4 Hours 68 300.00 20400.00 22%
+Sameday Parcel - Block of 2 Hours 30 Minutes 6 187.50 1125.00 22%
+Multi-Use - Block of 3 hours 10 225.00 2250.00 22%
+Fuel Allowance 7914 0.21 1661.94 22%
+Subtotale: 25436.94
+Totale IVA: 1164.04
+Importo totale: 26600.98
+Dettagli fattura
+03/12/2026 Sameday Parcel - Block of 4 Hours 21 300.00 22% 6300.00 7686.00
+03/12/2026 Fuel Allowance 2609 0.21 22% 547.89 668.43
+04/12/2026 Sameday Parcel - Block of 4 Hours 27 300.00 22% 8100.00 9882.00

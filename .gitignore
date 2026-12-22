@@ -7,3 +7,12 @@ data/lighthouse/
 Claude outputs/
 data/reports/
 reports/
+
+# Supabase (dashboard) — claves publicables por entorno, fuera de git
+.env.local
+.env.*.local
+# DSP Console collector — credenciales, perfil de navegador y artefactos crudos
+dsp-console-collector/.env
+dsp-console-collector/.venv/
+dsp-console-collector/logs/
+data/dspconsole/

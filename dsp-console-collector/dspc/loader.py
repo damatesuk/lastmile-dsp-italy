@@ -1,0 +1,103 @@
+# -*- coding: utf-8 -*-
+"""Carga en Supabase (PostgREST, esquema `dsp`) con la clave de servicio — sólo desde el Mac; claves idempotentes y hash de contenido."""
+import datetime as dt
+import json
+import logging
+import ssl
+import urllib.error
+import urllib.request
+
+log = logging.getLogger("dspc.loader")
+BATCH = 400
+
+# tabla → columnas de conflicto (clave idempotente)
+KEYS = {
+    "stations": "code", "reporting_weeks": "year_week", "metric_manifest": "metric_key",
+    "source_artifacts": "id", "import_runs": "id",
+    "station_metrics_daily": "station,service_date", "station_metrics_weekly": "station,year_week",
+    "da_week_metrics": "station,year_week,transporter_id",
+    "work_summaries_daily": "station,service_date", "operational_snapshots": "station,source_key,observed_at",
+    "worksheet_status_daily": "station,service_date,provider_id", "worksheet_routes": "work_order_id",
+    "worksheet_route_executions": "work_order_id,executing_provider_id", "harmony_weekly_files": "station,week_sunday,member,line_no",
+    "invoices": "batch_id", "invoice_status_observations": "batch_id,observed_at", "invoice_documents": "batch_id,draft_invoice_number",
+    "invoice_lines": "batch_id,draft_invoice_number,section,line_no",
+}
+
+
+class SupabaseError(Exception):
+    pass
+
+
+class Supabase:
+    def __init__(self, url, service_key, schema="dsp", rest_prefix="/rest/v1"):
+        if not url or not service_key:
+            raise SupabaseError("SUPABASE_URL / SUPABASE_SERVICE_KEY no configurados en .env")
+        self.url = url.rstrip("/") + (rest_prefix or "")     # Supabase: /rest/v1; PostgREST local: ""
+        self.key = service_key
+        self.schema = schema
+        self.ctx = ssl.create_default_context()
+
+    def _req(self, method, path, body=None, headers=None, params=None):
+        url = f"{self.url}/{path}"
+        if params:
+            from urllib.parse import urlencode
+            url += "?" + urlencode(params)
+        h = {"apikey": self.key, "Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
+             "Accept-Profile": self.schema, "Content-Profile": self.schema}
+        if headers:
+            h.update(headers)
+        data = json.dumps(body, default=str).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=120, context=self.ctx) as r:
+                txt = r.read().decode("utf-8")
+                return json.loads(txt) if txt.strip() else None
+        except urllib.error.HTTPError as e:
+            raise SupabaseError(f"{method} {path} → HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:400]}") from e
+
+    def upsert(self, table, rows, on_conflict=None, ignore_duplicates=False):
+        if not rows:
+            return 0
+        oc = on_conflict or KEYS.get(table)
+        n = 0
+        for i in range(0, len(rows), BATCH):
+            chunk = rows[i:i + BATCH]
+            keys = sorted({k for r in chunk for k in r})          # PostgREST exige las mismas claves en todos los objetos del lote
+            chunk = [{k: r.get(k) for k in keys} for r in chunk]
+            self._req("POST", table, chunk, headers={"Prefer": f"resolution={'ignore' if ignore_duplicates else 'merge'}-duplicates,return=minimal"},
+                      params={"on_conflict": oc} if oc else None)
+            n += len(chunk)
+        return n
+
+    def insert(self, table, rows, returning=False):
+        if not rows:
+            return [] if returning else 0
+        out = self._req("POST", table, rows, headers={"Prefer": "return=representation" if returning else "return=minimal"})
+        return out if returning else len(rows)
+
+    def update(self, table, match: dict, values: dict):
+        params = {k: f"eq.{v}" for k, v in match.items()}
+        return self._req("PATCH", table, values, headers={"Prefer": "return=minimal"}, params=params)
+
+    def select(self, table, params=None):
+        return self._req("GET", table, params=params) or []
+
+    def rpc(self, fn, args):
+        return self._req("POST", f"rpc/{fn}", args)
+
+    # ── ejecuciones ──
+    def start_run(self, command, args, host=None, version=None):
+        row = self.insert("import_runs", [{"command": command, "args": args, "host": host, "collector_version": version}], returning=True)
+        return row[0]["id"]
+
+    def finish_run(self, run_id, status, summary=None, error=None):
+        self.update("import_runs", {"id": run_id}, {"finished_at": dt.datetime.now(dt.timezone.utc).isoformat(), "status": status, "summary": summary or {}, "error": error})
+
+    def register_artifacts(self, run_id, index):
+        rows = []
+        for rec in index:
+            rows.append({"run_id": run_id, "source_key": rec["source_key"], "station": rec["station"], "period_kind": rec["period_kind"], "period_key": rec["period_key"],
+                         "request": rec["request"], "http_status": rec["http_status"], "content_type": rec.get("content_type"), "byte_size": rec["byte_size"], "sha256": rec["sha256"],
+                         "storage_path": rec.get("storage_path"), "row_count": rec.get("row_count"), "retrieved_at": rec["retrieved_at"], "outcome": rec["outcome"], "note": rec.get("note")})
+        out = self.insert("source_artifacts", rows, returning=True) if rows else []
+        return {r["sha256"]: r["id"] for r in out}
