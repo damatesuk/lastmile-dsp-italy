@@ -230,7 +230,9 @@ def perf_rows(station, dataset, grain, rows, per_da=False, artifact_id=None, ret
             period = yw = week_key_from_data_date(dd)
             sd = None
         if per_da and r.get("tracking_id"):
-            rk = r["tracking_id"] + ("|" + r["delivery_planned_date"] if r.get("delivery_planned_date") else "")
+            # clave natural de Amazon: country_program_providerid_trackingid[_planneddeliverydate] → el mismo paquete puede constar
+            # para dos conductores el mismo día (dos intentos / dos eventos RTS): verificado en vivo (W49–W50: 1.025 filas, 1.006 paquetes·fecha)
+            rk = "|".join([r["tracking_id"], r.get("delivery_planned_date") or "", r.get("transporter_id") or r.get("provider_id") or ""])
         elif per_da:
             rk = r.get("transporter_id") or r.get("provider_id") or ""
         else:

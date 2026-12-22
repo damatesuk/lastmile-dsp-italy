@@ -244,5 +244,8 @@ def test_perf_rows_package_level_key():
             {"data_date": "2026-W49", "transporter_id": "T1", "tracking_id": "TBA2", "delivery_planned_date": "2026-12-03", "rts_reason_code": "BUSINESS CLOSED"},
             {"data_date": "2026-W49", "transporter_id": "T2", "da_name": "X"}]
     out = perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", rows, per_da=True)
-    assert [r["row_key"] for r in out] == ["TBA1|2026-12-03", "TBA2|2026-12-03", "T2"]
+    assert [r["row_key"] for r in out] == ["TBA1|2026-12-03|T1", "TBA2|2026-12-03|T1", "T2"]
     assert len({(r["station"], r["dataset"], r["period_key"], r["row_key"]) for r in out}) == 3
+    # el mismo paquete con dos conductores el mismo día son dos eventos RTS distintos (clave natural de Amazon incluye providerId)
+    two = perf_rows("DIT8", "da_dsp_weekly_rts_deep_dive", "week", [dict(rows[0]), dict(rows[0], transporter_id="T9")], per_da=True)
+    assert len({r["row_key"] for r in two}) == 2
