@@ -92,7 +92,8 @@ rm -f .git/HEAD.lock .git/index.lock .git/objects/maintenance.lock 2>/dev/null; 
 git add src/Dashboard.jsx data/windows >/dev/null 2>&1
 CHANGED=0
 if ! git diff --cached --quiet || [ "$FORCE" = 1 ]; then
-  [ -d node_modules ] || { echo "── npm install"; npm install --no-audit --no-fund --silent || fail "npm install"; }
+  # instala dependencias si faltan o si package-lock.json cambió desde el último install (p. ej. @supabase/supabase-js)
+  if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then echo "── npm install"; npm install --no-audit --no-fund --silent || fail "npm install"; fi
   echo "── Build"
   if ! npm run build --silent; then
     git reset -q src/Dashboard.jsx; git checkout -- src/Dashboard.jsx 2>/dev/null

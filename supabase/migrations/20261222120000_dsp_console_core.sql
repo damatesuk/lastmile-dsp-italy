@@ -6,7 +6,7 @@ grant usage on schema dsp to authenticated, service_role;
 
 -- ── Roles de la app (reutilizados por el dashboard): admin > finance / ops > viewer ──
 create table if not exists dsp.profiles (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  user_id uuid primary key,                        -- = auth.users.id (sin FK: borrar un usuario en Auth no debe fallar)
   email text not null,
   role text not null default 'viewer' check (role in ('admin','finance','ops','viewer')),
   stations text[] not null default '{}',          -- vacío = todas las estaciones
@@ -14,7 +14,7 @@ create table if not exists dsp.profiles (
   updated_at timestamptz not null default now()
 );
 alter table dsp.profiles enable row level security;
-drop policy if exists "profiles: own row" on dsp.profiles; create policy "profiles: own row" on dsp.profiles for select to authenticated using (user_id = auth.uid());
+create policy "profiles: own row" on dsp.profiles for select to authenticated using (user_id = auth.uid());
 
 create or replace function dsp.role() returns text language sql stable security definer set search_path = dsp, public as
 $$ select coalesce((select role from dsp.profiles where user_id = auth.uid()), 'none') $$;
@@ -36,7 +36,7 @@ create table if not exists dsp.stations (
   updated_at timestamptz not null default now()
 );
 alter table dsp.stations enable row level security;
-drop policy if exists "stations: read" on dsp.stations; create policy "stations: read" on dsp.stations for select to authenticated using (true);
+create policy "stations: read" on dsp.stations for select to authenticated using (true);
 
 -- ── Periodos de reporting (semana Amazon dom–sáb en Europe/Rome) ──
 create table if not exists dsp.reporting_weeks (
@@ -46,7 +46,7 @@ create table if not exists dsp.reporting_weeks (
   unique (year, week)
 );
 alter table dsp.reporting_weeks enable row level security;
-drop policy if exists "weeks: read" on dsp.reporting_weeks; create policy "weeks: read" on dsp.reporting_weeks for select to authenticated using (true);
+create policy "weeks: read" on dsp.reporting_weeks for select to authenticated using (true);
 create or replace function dsp.week_of(d date) returns text language plpgsql immutable as $$
 declare y int := extract(year from d)::int; w1 date; n int;
 begin
@@ -80,7 +80,7 @@ create table if not exists dsp.import_runs (
 );
 create table if not exists dsp.source_artifacts (
   id uuid primary key default gen_random_uuid(),
-  run_id uuid references dsp.import_runs(id) on delete set null,
+  run_id uuid references dsp.import_runs(id),
   source_key text not null,                        -- performance.dsp_station_weekly_quality | harmony.worksheets | invoices.table | …
   station text references dsp.stations(code),
   period_kind text not null check (period_kind in ('week','day','range','snapshot','batch')),
@@ -94,8 +94,8 @@ create table if not exists dsp.source_artifacts (
 );
 create index if not exists source_artifacts_key_idx on dsp.source_artifacts (source_key, station, period_key, retrieved_at desc);
 alter table dsp.import_runs enable row level security; alter table dsp.source_artifacts enable row level security;
-drop policy if exists "runs: ops read" on dsp.import_runs; create policy "runs: ops read" on dsp.import_runs for select to authenticated using (dsp.has_role('ops','finance','viewer'));
-drop policy if exists "artifacts: ops read" on dsp.source_artifacts; create policy "artifacts: ops read" on dsp.source_artifacts for select to authenticated using (dsp.has_role('ops','finance','viewer'));
+create policy "runs: ops read" on dsp.import_runs for select to authenticated using (dsp.has_role('ops','finance','viewer'));
+create policy "artifacts: ops read" on dsp.source_artifacts for select to authenticated using (dsp.has_role('ops','finance','viewer'));
 
 -- ── Manifiesto de informes y métricas ──
 create table if not exists dsp.metric_manifest (
@@ -108,7 +108,7 @@ create table if not exists dsp.metric_manifest (
   review_status text not null default 'auto' check (review_status in ('auto','mapped','unmapped','ignored'))
 );
 alter table dsp.metric_manifest enable row level security;
-drop policy if exists "manifest: read" on dsp.metric_manifest; create policy "manifest: read" on dsp.metric_manifest for select to authenticated using (true);
+create policy "manifest: read" on dsp.metric_manifest for select to authenticated using (true);
 
 -- ── Scorecard semanal de estación (Riepilogo delle performance) ──
 create table if not exists dsp.station_week_scorecard (
@@ -131,11 +131,11 @@ create table if not exists dsp.station_week_scorecard (
   availability text not null default 'published' check (availability in ('published','missing','pending')),
   primary key (station, year_week)
 );
-create table if not exists dsp.station_week_scorecard_history (like dsp.station_week_scorecard including all, superseded_at timestamptz not null default now());
-alter table dsp.station_week_scorecard_history drop constraint if exists station_week_scorecard_history_pkey;
+create table if not exists dsp.station_week_scorecard_history (like dsp.station_week_scorecard including defaults including constraints, superseded_at timestamptz not null default now());
+create index if not exists station_week_scorecard_history_idx on dsp.station_week_scorecard_history (station, year_week, superseded_at desc);
 alter table dsp.station_week_scorecard enable row level security; alter table dsp.station_week_scorecard_history enable row level security;
-drop policy if exists "scorecard: read" on dsp.station_week_scorecard; create policy "scorecard: read" on dsp.station_week_scorecard for select to authenticated using (dsp.can_see_station(station));
-drop policy if exists "scorecard hist: read" on dsp.station_week_scorecard_history; create policy "scorecard hist: read" on dsp.station_week_scorecard_history for select to authenticated using (dsp.can_see_station(station));
+create policy "scorecard: read" on dsp.station_week_scorecard for select to authenticated using (dsp.can_see_station(station));
+create policy "scorecard hist: read" on dsp.station_week_scorecard_history for select to authenticated using (dsp.can_see_station(station));
 
 -- ── Métricas de estación a grano nativo (dsp_daily/weekly_supplemental_quality) ──
 create table if not exists dsp.station_metrics_daily (
@@ -168,8 +168,8 @@ create table if not exists dsp.station_metrics_weekly (
   primary key (station, year_week)
 );
 alter table dsp.station_metrics_daily enable row level security; alter table dsp.station_metrics_weekly enable row level security;
-drop policy if exists "metrics daily: read" on dsp.station_metrics_daily; create policy "metrics daily: read" on dsp.station_metrics_daily for select to authenticated using (dsp.can_see_station(station));
-drop policy if exists "metrics weekly: read" on dsp.station_metrics_weekly; create policy "metrics weekly: read" on dsp.station_metrics_weekly for select to authenticated using (dsp.can_see_station(station));
+create policy "metrics daily: read" on dsp.station_metrics_daily for select to authenticated using (dsp.can_see_station(station));
+create policy "metrics weekly: read" on dsp.station_metrics_weekly for select to authenticated using (dsp.can_see_station(station));
 
 -- ── Tabla semanal de conductores (restringida: ops/admin) ──
 create table if not exists dsp.da_week_metrics (
@@ -184,7 +184,7 @@ create table if not exists dsp.da_week_metrics (
   primary key (station, year_week, transporter_id)
 );
 alter table dsp.da_week_metrics enable row level security;
-drop policy if exists "da metrics: ops" on dsp.da_week_metrics; create policy "da metrics: ops" on dsp.da_week_metrics for select to authenticated using (dsp.has_role('ops') and dsp.can_see_station(station));
+create policy "da metrics: ops" on dsp.da_week_metrics for select to authenticated using (dsp.has_role('ops') and dsp.can_see_station(station));
 
 -- ── Operativa diaria (home: getWorkSummaries, cortex, planificación) ──
 create table if not exists dsp.work_summaries_daily (
@@ -202,8 +202,8 @@ create table if not exists dsp.operational_snapshots (
   primary key (station, source_key, observed_at)
 );
 alter table dsp.work_summaries_daily enable row level security; alter table dsp.operational_snapshots enable row level security;
-drop policy if exists "work summaries: read" on dsp.work_summaries_daily; create policy "work summaries: read" on dsp.work_summaries_daily for select to authenticated using (dsp.can_see_station(station));
-drop policy if exists "snapshots: read" on dsp.operational_snapshots; create policy "snapshots: read" on dsp.operational_snapshots for select to authenticated using (dsp.can_see_station(station));
+create policy "work summaries: read" on dsp.work_summaries_daily for select to authenticated using (dsp.can_see_station(station));
+create policy "snapshots: read" on dsp.operational_snapshots for select to authenticated using (dsp.can_see_station(station));
 
 -- ── Harmony (Strumento di riepilogo del lavoro) ──
 create table if not exists dsp.worksheet_status_daily (
@@ -223,7 +223,7 @@ create table if not exists dsp.worksheet_routes (                -- restringida 
   payload jsonb not null, content_hash text not null, artifact_id uuid references dsp.source_artifacts(id), retrieved_at timestamptz not null default now()
 );
 create table if not exists dsp.worksheet_route_executions (      -- restringida
-  work_order_id text not null references dsp.worksheet_routes(work_order_id) on delete cascade,
+  work_order_id text not null references dsp.worksheet_routes(work_order_id),
   executing_provider_id text not null,             -- transporter id
   parent_provider_id text, check_in timestamptz, check_out timestamptz,
   shipments_delivered int, shipments_delivered_from_sheet int, shipments_returned int, shipments_swa int,
@@ -242,10 +242,10 @@ create table if not exists dsp.harmony_weekly_files (            -- miembros del
 );
 alter table dsp.worksheet_status_daily enable row level security; alter table dsp.worksheet_routes enable row level security;
 alter table dsp.worksheet_route_executions enable row level security; alter table dsp.harmony_weekly_files enable row level security;
-drop policy if exists "ws status: read" on dsp.worksheet_status_daily; create policy "ws status: read" on dsp.worksheet_status_daily for select to authenticated using (dsp.can_see_station(station));
-drop policy if exists "ws routes: ops" on dsp.worksheet_routes; create policy "ws routes: ops" on dsp.worksheet_routes for select to authenticated using (dsp.has_role('ops','finance') and dsp.can_see_station(station));
-drop policy if exists "ws exec: ops" on dsp.worksheet_route_executions; create policy "ws exec: ops" on dsp.worksheet_route_executions for select to authenticated using (dsp.has_role('ops','finance'));
-drop policy if exists "weekly files: ops/finance" on dsp.harmony_weekly_files; create policy "weekly files: ops/finance" on dsp.harmony_weekly_files for select to authenticated using (dsp.has_role('ops','finance') and dsp.can_see_station(station));
+create policy "ws status: read" on dsp.worksheet_status_daily for select to authenticated using (dsp.can_see_station(station));
+create policy "ws routes: ops" on dsp.worksheet_routes for select to authenticated using (dsp.has_role('ops','finance') and dsp.can_see_station(station));
+create policy "ws exec: ops" on dsp.worksheet_route_executions for select to authenticated using (dsp.has_role('ops','finance'));
+create policy "weekly files: ops/finance" on dsp.harmony_weekly_files for select to authenticated using (dsp.has_role('ops','finance') and dsp.can_see_station(station));
 
 -- ── Facturas (restringidas: finance/admin) ──
 create table if not exists dsp.invoices (
@@ -265,21 +265,21 @@ create table if not exists dsp.invoices (
   content_hash text not null, artifact_id uuid references dsp.source_artifacts(id), retrieved_at timestamptz not null default now()
 );
 create table if not exists dsp.invoice_status_observations (
-  batch_id uuid not null references dsp.invoices(batch_id) on delete cascade,
+  batch_id uuid not null references dsp.invoices(batch_id),
   observed_at timestamptz not null default now(),
   workflow_tab text, approval_status text, status text, govt_approval_status text, payment_date date, amount numeric(14,2), currency text,
   artifact_id uuid references dsp.source_artifacts(id),
   primary key (batch_id, observed_at)
 );
 create table if not exists dsp.invoice_documents (
-  batch_id uuid not null references dsp.invoices(batch_id) on delete cascade,
+  batch_id uuid not null references dsp.invoices(batch_id),
   draft_invoice_number text not null,
   sha256 text not null, byte_size int, storage_path text, parsed boolean not null default false, parse_note text,
   artifact_id uuid references dsp.source_artifacts(id), retrieved_at timestamptz not null default now(),
   primary key (batch_id, draft_invoice_number)
 );
 create table if not exists dsp.invoice_lines (
-  batch_id uuid not null references dsp.invoices(batch_id) on delete cascade,
+  batch_id uuid not null references dsp.invoices(batch_id),
   draft_invoice_number text not null, section text not null check (section in ('summary','detail')), line_no int not null,
   service_date date, description text, quantity numeric(14,3), unit_price numeric(14,4), tax_rate numeric(6,2),
   net_amount numeric(14,2), tax_amount numeric(14,2), total_amount numeric(14,2), currency text default 'EUR',
@@ -287,25 +287,28 @@ create table if not exists dsp.invoice_lines (
 );
 alter table dsp.invoices enable row level security; alter table dsp.invoice_status_observations enable row level security;
 alter table dsp.invoice_documents enable row level security; alter table dsp.invoice_lines enable row level security;
-drop policy if exists "invoices: finance" on dsp.invoices; create policy "invoices: finance" on dsp.invoices for select to authenticated using (dsp.has_role('finance') and dsp.can_see_station(station));
-drop policy if exists "invoice obs: finance" on dsp.invoice_status_observations; create policy "invoice obs: finance" on dsp.invoice_status_observations for select to authenticated using (dsp.has_role('finance'));
-drop policy if exists "invoice docs: finance" on dsp.invoice_documents; create policy "invoice docs: finance" on dsp.invoice_documents for select to authenticated using (dsp.has_role('finance'));
-drop policy if exists "invoice lines: finance" on dsp.invoice_lines; create policy "invoice lines: finance" on dsp.invoice_lines for select to authenticated using (dsp.has_role('finance'));
+create policy "invoices: finance" on dsp.invoices for select to authenticated using (dsp.has_role('finance') and dsp.can_see_station(station));
+create policy "invoice obs: finance" on dsp.invoice_status_observations for select to authenticated using (dsp.has_role('finance'));
+create policy "invoice docs: finance" on dsp.invoice_documents for select to authenticated using (dsp.has_role('finance'));
+create policy "invoice lines: finance" on dsp.invoice_lines for select to authenticated using (dsp.has_role('finance'));
 
 -- ── Guard de concurrencia por fuente/estación/periodo ──
 create table if not exists dsp.sync_locks (
-  lock_key text primary key, run_id uuid references dsp.import_runs(id) on delete cascade, locked_at timestamptz not null default now(), expires_at timestamptz not null
+  lock_key text primary key, run_id uuid references dsp.import_runs(id), locked_at timestamptz not null default now(), expires_at timestamptz not null
 );
 alter table dsp.sync_locks enable row level security;
 create or replace function dsp.acquire_lock(p_key text, p_run uuid, p_ttl_minutes int default 30) returns boolean language plpgsql security definer set search_path = dsp as $$
+declare got int;
 begin
-  delete from dsp.sync_locks where lock_key = p_key and expires_at < now();
-  insert into dsp.sync_locks(lock_key, run_id, expires_at) values (p_key, p_run, now() + make_interval(mins => p_ttl_minutes));
-  return true;
-exception when unique_violation then return false;
+  -- toma el candado si no existe o si el anterior ha expirado; nunca borra filas
+  insert into dsp.sync_locks(lock_key, run_id, locked_at, expires_at) values (p_key, p_run, now(), now() + make_interval(mins => p_ttl_minutes))
+    on conflict (lock_key) do update set run_id = excluded.run_id, locked_at = now(), expires_at = excluded.expires_at
+    where dsp.sync_locks.expires_at < now();
+  get diagnostics got = row_count;
+  return got > 0;
 end $$;
 create or replace function dsp.release_lock(p_key text, p_run uuid) returns void language sql security definer set search_path = dsp as
-$$ delete from dsp.sync_locks where lock_key = p_key and run_id = p_run $$;
+$$ update dsp.sync_locks set expires_at = now() - interval '1 second' where lock_key = p_key and run_id = p_run $$;
 
 -- ── Publicación de un scorecard semanal con histórico de versiones (la fila anterior se archiva si el hash cambia) ──
 create or replace function dsp.upsert_scorecard(p jsonb) returns text language plpgsql security definer set search_path = dsp as $$
@@ -361,9 +364,13 @@ alter default privileges in schema dsp grant select on tables to authenticated;
 -- El colector escribe con la clave service_role (solo en servidor); en un esquema propio hay que concederlo explícitamente
 grant all on all tables in schema dsp to service_role;
 grant all on all sequences in schema dsp to service_role;
-grant execute on all functions in schema dsp to service_role, authenticated;
+grant execute on all functions in schema dsp to service_role;
 alter default privileges in schema dsp grant all on tables to service_role;
 alter default privileges in schema dsp grant all on sequences to service_role;
-alter default privileges in schema dsp grant execute on functions to service_role, authenticated;
+alter default privileges in schema dsp grant execute on functions to service_role;
+-- Las funciones de escritura (security definer) sólo para el colector: nunca invocables por RPC desde el navegador
+revoke execute on function dsp.upsert_scorecard(jsonb), dsp.acquire_lock(text, uuid, int), dsp.release_lock(text, uuid), dsp.fill_weeks(date, date) from public, anon, authenticated;
+-- Las de lectura/calendario sí (las usan las políticas RLS y el dashboard)
+grant execute on function dsp.role(), dsp.has_role(text[]), dsp.can_see_station(text), dsp.week_of(date) to authenticated;
 -- Nota: para que PostgREST exponga el esquema hay que añadirlo en Project Settings → API → Exposed schemas (o
 --   alter role authenticator set pgrst.db_schemas = 'public, graphql_public, dsp'; notify pgrst, 'reload config';)

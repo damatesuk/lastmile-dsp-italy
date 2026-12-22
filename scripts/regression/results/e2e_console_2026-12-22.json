@@ -1,0 +1,192 @@
+{
+ "checks": [
+  {
+   "name": "gate: email form shown without session",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "gate: no shared-password field",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no profile: access message",
+   "ok": true,
+   "detail": "LAST MILE DSP \u2014 ITALY\nDelivery Performance\nRestricted access\nThis account has no access profile yet \u2014 ask the administrator to add it.\nnobody@x\nSIGN OUT"
+  },
+  {
+   "name": "viewer: dashboard rendered",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "viewer: sign-out shows role",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "viewer: lighthouse tabs present",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "amzl: console tab shown, lighthouse tabs hidden",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "amzl: station pills hidden",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "amzl: station select lists Rome (DIT8) - AMZL from dsp.stations",
+   "ok": true,
+   "detail": "DIT8 \u00b7 Rome (DIT8) - AMZL (AMZL)"
+  },
+  {
+   "name": "amzl: lighthouse coverage line hidden",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "viewer: only Station sub-tab",
+   "ok": true,
+   "detail": "['Station']"
+  },
+  {
+   "name": "weeks table: W50 published POOR 89.75% / 97.75%",
+   "ok": true,
+   "detail": "['2026-W50 06/12/2026\\tpublished\\t42.84 POOR\\t89.75%\\t5,789\\t97.99%\\t97.75%\\t8,924\\t85.71%\\t4,146\\t4,628\\t\u2014\\t\u2014', '2026-W51 13/12/2026\\tnot published by Amazon\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014']"
+  },
+  {
+   "name": "weeks table: W51 marked not published (no zeros)",
+   "ok": true,
+   "detail": "['2026-W50 06/12/2026\\tpublished\\t42.84 POOR\\t89.75%\\t5,789\\t97.99%\\t97.75%\\t8,924\\t85.71%\\t4,146\\t4,628\\t\u2014\\t\u2014', '2026-W51 13/12/2026\\tnot published by Amazon\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014\\t\u2014']"
+  },
+  {
+   "name": "tile overall 42.84 POOR",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "tile DNR DPMO 5,789",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "tile volume 4,146 / 4,628",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "freshness line present",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "daily: 21/12 841 / 781 / 0 DNR / 17 RTS 2.02% / RTS DPMO 20,214 / 44 (44/44)",
+   "ok": true,
+   "detail": "['20/12/2026\\t2026-W52\\t721\\t700\\t6\\t8,571\\t21\\t2.91%\\t29,126\\t40\\t22/12/2026, 14:15 (Rome)', '21/12/2026\\t2026-W52\\t841\\t781\\t0\\t0\\t17\\t2.02%\\t20,214\\t44 (44/44)\\t22/12/2026, 10:00 (Rome)']"
+  },
+  {
+   "name": "daily: 20/12 721/700, dnr 6 (8,571 DPMO), rts 21 (29,126), 40 routes, no work summary",
+   "ok": true,
+   "detail": "['20/12/2026\\t2026-W52\\t721\\t700\\t6\\t8,571\\t21\\t2.91%\\t29,126\\t40\\t22/12/2026, 14:15 (Rome)', '21/12/2026\\t2026-W52\\t841\\t781\\t0\\t0\\t17\\t2.02%\\t20,214\\t44 (44/44)\\t22/12/2026, 10:00 (Rome)']"
+  },
+  {
+   "name": "ops: Station + Hours",
+   "ok": true,
+   "detail": "['Station', 'Hours']"
+  },
+  {
+   "name": "hours: 21/12 SUBMITTED 2 routes, 1 suppressed, 7.50 / 4.00 / 4.67 h",
+   "ok": true,
+   "detail": "['21/12/2026\\t2026-W52\\tSUBMITTED\\t2\\t1\\t7.50\\t4.00\\t4.67\\t47 submitted \u00b7 0 completed \u00b7 0 disputed \u00b7 0 unverified']"
+  },
+  {
+   "name": "hours: worksheet status 47 submitted",
+   "ok": true,
+   "detail": "['21/12/2026\\t2026-W52\\tSUBMITTED\\t2\\t1\\t7.50\\t4.00\\t4.67\\t47 submitted \u00b7 0 completed \u00b7 0 disputed \u00b7 0 unverified']"
+  },
+  {
+   "name": "hours: note says not approved hours",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "finance: Station + Finance + Hours",
+   "ok": true,
+   "detail": "['Station', 'Finance', 'Hours']"
+  },
+  {
+   "name": "ledger: W49 \u20ac26,600.98 paid 17/12/2026 Completed",
+   "ok": true,
+   "detail": "['W50\\t06/12/2026 \u2013 12/12/2026\\t12/12/2026\\t\u20ac68,565.24\\tReady for payment PENDING_PAYMENT_V2\\t\u2014\\t27/12/2026\\t21/12/2026 (CLOSED)\\t22/12/2026, 17:49 (Rome)', 'W49\\t29/11/2026 \u2013 05/12/2026\\t05/12/2026\\t\u20ac26,600.98\\tCompleted PAID_V2\\t17/12/2026\\t\u2014\\t14/12/2026 (CLOSED)\\t22/12/2026, 17:49 (Rome)']"
+  },
+  {
+   "name": "ledger: W50 \u20ac68,565.24 pending, expected 27/12/2026, no paid date",
+   "ok": true,
+   "detail": "['W50\\t06/12/2026 \u2013 12/12/2026\\t12/12/2026\\t\u20ac68,565.24\\tReady for payment PENDING_PAYMENT_V2\\t\u2014\\t27/12/2026\\t21/12/2026 (CLOSED)\\t22/12/2026, 17:49 (Rome)', 'W49\\t29/11/2026 \u2013 05/12/2026\\t05/12/2026\\t\u20ac26,600.98\\tCompleted PAID_V2\\t17/12/2026\\t\u2014\\t14/12/2026 (CLOSED)\\t22/12/2026, 17:49 (Rome)']"
+  },
+  {
+   "name": "tiles: ready \u20ac68,565.24 / completed \u20ac26,600.98",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lines: summary total \u20ac25,436.94 and 4 Hours block line",
+   "ok": true,
+   "detail": "k of 3 hours\t10\t\u20ac225.00\t\u20ac2,250.00\t22%\t\u2014\nFuel Allowance\t7,914\t\u20ac0.21\t\u20ac1,661.94\t22%\t\u2014\nTotal\t\u20ac25,436.94\t\t\u20ac0.00\nDaily detail\nDATE\tLINES\tQTY\tUNIT\tNET\tVAT\tTOTAL\n03/12/2026\tSameday Parcel - Block of 4 Hours\t21\t\u20ac300.00\t\u20ac6,300.00\t22%\t\u20ac7,686.00\n03/12/2026\tFuel Allowance\t2,609\t\u20ac0.21\t\u20ac547.89\t22%\t\u20ac668.43\n04/12/2026\tSameday Parcel - Block of 4 Hours\t27\t\u20ac300.00\t\u20ac8,100.00\t22%\t\u20ac9,882.00\nTotal\t\u20ac14,947.89\t\t\u20ac18,236.43"
+  },
+  {
+   "name": "RLS: viewer JWT gets 0 invoices from the API",
+   "ok": true,
+   "detail": "200 []"
+  },
+  {
+   "name": "RLS: finance JWT gets 0 driver-level rows",
+   "ok": true,
+   "detail": "200 []"
+  },
+  {
+   "name": "lang it: console translated",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lang es: console translated",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "back to SSD: lighthouse tabs restored",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "back to SSD: station pills visible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sign out: back to email gate",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no page errors",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "shots": [
+  "gate_email.png",
+  "console_week_viewer.png",
+  "console_day_viewer.png",
+  "console_hours_ops.png",
+  "console_finance.png",
+  "console_week_it.png"
+ ]
+}

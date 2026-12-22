@@ -5,8 +5,8 @@ begin
   insert into dsp.profiles (user_id, email, role) values (new.id, coalesce(new.email, ''), 'viewer') on conflict (user_id) do nothing;
   return new;
 end $$;
-drop trigger if exists dsp_on_auth_user_created on auth.users;
-create trigger dsp_on_auth_user_created after insert on auth.users for each row execute function dsp.handle_new_user();
+revoke execute on function dsp.handle_new_user() from public, anon, authenticated;
+create or replace trigger dsp_on_auth_user_created after insert on auth.users for each row execute function dsp.handle_new_user();
 -- usuarios ya existentes sin perfil
 insert into dsp.profiles (user_id, email, role) select u.id, coalesce(u.email, ''), 'viewer' from auth.users u left join dsp.profiles p on p.user_id = u.id where p.user_id is null;
 -- administrador inicial (si ya existe en auth.users; si no, se aplica al invitarlo: ver seed)
