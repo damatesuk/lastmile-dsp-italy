@@ -39,6 +39,7 @@ class Settings:
         self.supabase_key = env.get("SUPABASE_SERVICE_KEY", "")
         self.rest_prefix = env.get("SUPABASE_REST_PREFIX", "/rest/v1")      # "" para un PostgREST local
         self.dsp_code = env.get("DSPC_DSP_CODE", "LSRL")
+        self.monitored_stations = [x.strip().upper() for x in env.get("DSPC_STATIONS", "DIT8").split(",") if x.strip()]   # estaciones activas en el dashboard
         self.dsp_id = env.get("DSPC_DSP_ID", "")                       # companyId (uuid)
         self.provider_id = env.get("DSPC_PROVIDER_ID", "")             # amzn1.flex.provider.v1.…
         self.headless = env.get("DSPC_HEADLESS", "1") != "0"

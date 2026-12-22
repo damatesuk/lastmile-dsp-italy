@@ -91,7 +91,8 @@ def cmd_discover(settings, args):
     if not args.dry_run and settings.supabase_url:
         from .loader import Supabase
         sb = Supabase(settings.supabase_url, settings.supabase_key, rest_prefix=settings.rest_prefix)
-        sb.upsert("stations", [{"code": c, **v} for c, v in stations.items()])
+        # sólo las estaciones monitorizadas (DSPC_STATIONS, por defecto DIT8) quedan activas → son las que lista el dashboard
+        sb.upsert("stations", [{"code": c, **v, "active": c in settings.monitored_stations} for c, v in stations.items()])
         sb.upsert("metric_manifest", _manifest_rows(manifest))
         print("Supabase: stations y metric_manifest actualizados")
 
