@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import ConsoleTab from "./ConsoleTab";
-import HoursTab from "./HoursTab";
-import AuthGate, { useAuthCtx } from "./AuthGate";
+import AuthGate, { AuthProvider, useAuthCtx, AUTH_MODE } from "./AuthGate";
 import { SUPABASE_ENABLED, fetchStations } from "./supabase";
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -183,7 +182,7 @@ const T = {
     brand: "Last Mile DSP — Italy", title: "Delivery Performance", latestInRange: "Latest in Range",
     stations: "stations", station: "station",
     tabOverview: "Overview", tabDepots: "Depot Deep-Dive", tabUpstream: "Upstream vs Controllable",
-    tabCycles: "UIT4 Cycles", tabNcc: "NCC Drivers", tabLate: "Late Drivers", tabScorecard: "Driver Scorecard", tabProductivity: "Productivity", tabHours: "Hours",
+    tabCycles: "UIT4 Cycles", tabNcc: "NCC Drivers", tabLate: "Late Drivers", tabScorecard: "Driver Scorecard", tabProductivity: "Productivity",
     sprTitle: "Stops per route — weekly", sprUnit: "stops / route", sprAvg: "avg", sprTarget: "target", sprOrders: "Orders", sprRoutes: "Routes", sprValues: "Values", sprNetwork: "Network", sprTable: "Stops per route by station — weekly",
     sprNote: "Stops per route = delivered orders ÷ routes accepted (Amazon Lighthouse › Business Metrics, weekly by station). Target = 75th percentile of the loaded weeks; amber below 90% of target, red below 80%.",
     year: "Year", weeks: "Weeks", reset: "Reset",
@@ -304,7 +303,7 @@ const T = {
     brand: "Ultimo Miglio DSP — Italia", title: "Performance di Consegna", latestInRange: "Ultima nel Range",
     stations: "stazioni", station: "stazione",
     tabOverview: "Panoramica", tabDepots: "Analisi Depositi", tabUpstream: "Upstream vs Controllabile",
-    tabCycles: "Cicli UIT4", tabNcc: "Autisti NCC", tabLate: "Autisti in Ritardo", tabScorecard: "Scorecard Autisti", tabProductivity: "Produttività", tabHours: "Ore",
+    tabCycles: "Cicli UIT4", tabNcc: "Autisti NCC", tabLate: "Autisti in Ritardo", tabScorecard: "Scorecard Autisti", tabProductivity: "Produttività",
     sprTitle: "Stop per route — settimanale", sprUnit: "stop / route", sprAvg: "media", sprTarget: "target", sprOrders: "Ordini", sprRoutes: "Route", sprValues: "Valori", sprNetwork: "Rete", sprTable: "Stop per route per stazione — settimanale",
     sprNote: "Stop per route = ordini consegnati ÷ route accettate (Amazon Lighthouse › Business Metrics, settimanale per stazione). Target = 75° percentile delle settimane caricate; ambra sotto il 90% del target, rosso sotto l'80%.",
     year: "Anno", weeks: "Settimane", reset: "Resetta",
@@ -406,7 +405,7 @@ const T = {
     brand: "Última Milla DSP — Italia", title: "Rendimiento de Entrega", latestInRange: "Última en Rango",
     stations: "estaciones", station: "estación",
     tabOverview: "Resumen", tabDepots: "Análisis de Depósitos", tabUpstream: "Upstream vs Controlable",
-    tabCycles: "Ciclos UIT4", tabNcc: "Conductores NCC", tabLate: "Conductores con Retraso", tabScorecard: "Scorecard Conductores", tabProductivity: "Productividad", tabHours: "Horas",
+    tabCycles: "Ciclos UIT4", tabNcc: "Conductores NCC", tabLate: "Conductores con Retraso", tabScorecard: "Scorecard Conductores", tabProductivity: "Productividad",
     sprTitle: "Paradas por ruta — semanal", sprUnit: "paradas / ruta", sprAvg: "media", sprTarget: "objetivo", sprOrders: "Pedidos", sprRoutes: "Rutas", sprValues: "Valores", sprNetwork: "Red", sprTable: "Paradas por ruta por estación — semanal",
     sprNote: "Paradas por ruta = pedidos entregados ÷ rutas aceptadas (Amazon Lighthouse › Business Metrics, semanal por estación). Objetivo = percentil 75 de las semanas cargadas; ámbar por debajo del 90 % del objetivo, rojo por debajo del 80 %.",
     year: "Año", weeks: "Semanas", reset: "Reiniciar",
@@ -2827,10 +2826,10 @@ function DashboardInner() {
         </div>
         <div role="group" aria-label={t("ariaTabs")} style={{display:"flex",gap:4,marginTop:isMobile?14:18,overflowX:isMobile?"auto":"visible",flexWrap:isMobile?"nowrap":"wrap",paddingBottom:isMobile?4:0,WebkitOverflowScrolling:"touch"}}>
           {program==="amzl" && (<button className="dsp-pill" data-tab="console" aria-pressed={true} style={{...tabStyle(true),background:"#fff7ed",borderColor:"#ea580c",color:"#9a3412"}}><span style={{display:"inline-block",width:6,height:6,borderRadius:"50%",background:"#ea580c",marginRight:5,verticalAlign:"middle"}}/>{t("tabConsole")} · {consoleStation}</button>)}
-          {program==="ssd" && [{key:"goals",l:"tabGoals"},{key:"pip",l:"tabPip"},{key:"overview",l:"tabOverview"},{key:"depots",l:"tabDepots"},{key:"upstream",l:"tabUpstream"},{key:"cycles",l:"tabCycles"},{key:"ncc",l:"tabNcc"},{key:"late",l:"tabLate"},{key:"scorecard",l:"tabScorecard"},{key:"productivity",l:"tabProductivity"},{key:"hours",l:"tabHours"},{key:"windows",l:"tabWindows"},{key:"flow",l:"tabFlow"},{key:"geo",l:"tabGeo"}].map(tab=>{
-            const isSpecial = tab.key==="goals"||tab.key==="pip"||tab.key==="ncc"||tab.key==="late"||tab.key==="scorecard"||tab.key==="productivity"||tab.key==="hours"||tab.key==="windows"||tab.key==="flow"||tab.key==="geo";
+          {program==="ssd" && [{key:"goals",l:"tabGoals"},{key:"pip",l:"tabPip"},{key:"overview",l:"tabOverview"},{key:"depots",l:"tabDepots"},{key:"upstream",l:"tabUpstream"},{key:"cycles",l:"tabCycles"},{key:"ncc",l:"tabNcc"},{key:"late",l:"tabLate"},{key:"scorecard",l:"tabScorecard"},{key:"productivity",l:"tabProductivity"},{key:"windows",l:"tabWindows"},{key:"flow",l:"tabFlow"},{key:"geo",l:"tabGeo"}].map(tab=>{
+            const isSpecial = tab.key==="goals"||tab.key==="pip"||tab.key==="ncc"||tab.key==="late"||tab.key==="scorecard"||tab.key==="productivity"||tab.key==="windows"||tab.key==="flow"||tab.key==="geo";
             const isActive = selectedView===tab.key;
-            const specialColors = tab.key==="goals"?{bg:"#111827",border:"#111827",text:"#ffffff",dot:"#2a78d6"}:tab.key==="pip"?{bg:"#fef2f2",border:"#dc2626",text:"#b91c1c",dot:"#dc2626"}:tab.key==="ncc"?{bg:"#fff7ed",border:"#ea580c",text:"#ea580c",dot:"#ea580c"}:tab.key==="late"?{bg:"#eef2ff",border:"#4f46e5",text:"#4338ca",dot:"#4f46e5"}:tab.key==="productivity"?{bg:"#fffbeb",border:"#d97706",text:"#b45309",dot:"#d97706"}:tab.key==="hours"?{bg:"#f0fdfa",border:"#0f766e",text:"#0f766e",dot:"#0f766e"}:tab.key==="windows"?{bg:"#ecfeff",border:"#0e7490",text:"#0e7490",dot:"#0e7490"}:tab.key==="flow"?{bg:"#f0fdfa",border:"#0f766e",text:"#0f766e",dot:"#0f766e"}:tab.key==="geo"?{bg:"#f5f3ff",border:"#7c3aed",text:"#6d28d9",dot:"#7c3aed"}:{bg:"#f0fdf4",border:"#16a34a",text:"#15803d",dot:"#16a34a"};
+            const specialColors = tab.key==="goals"?{bg:"#111827",border:"#111827",text:"#ffffff",dot:"#2a78d6"}:tab.key==="pip"?{bg:"#fef2f2",border:"#dc2626",text:"#b91c1c",dot:"#dc2626"}:tab.key==="ncc"?{bg:"#fff7ed",border:"#ea580c",text:"#ea580c",dot:"#ea580c"}:tab.key==="late"?{bg:"#eef2ff",border:"#4f46e5",text:"#4338ca",dot:"#4f46e5"}:tab.key==="productivity"?{bg:"#fffbeb",border:"#d97706",text:"#b45309",dot:"#d97706"}:tab.key==="windows"?{bg:"#ecfeff",border:"#0e7490",text:"#0e7490",dot:"#0e7490"}:tab.key==="flow"?{bg:"#f0fdfa",border:"#0f766e",text:"#0f766e",dot:"#0f766e"}:tab.key==="geo"?{bg:"#f5f3ff",border:"#7c3aed",text:"#6d28d9",dot:"#7c3aed"}:{bg:"#f0fdf4",border:"#16a34a",text:"#15803d",dot:"#16a34a"};
             return(<button key={tab.key} className="dsp-pill" data-tab={tab.key} aria-pressed={isActive} onClick={()=>setSelectedView(tab.key)} style={{...tabStyle(isActive),
               ...(isSpecial&&isActive?{background:specialColors.bg,borderColor:specialColors.border,color:specialColors.text}:{})
             }}>{isSpecial&&<span style={{display:"inline-block",width:6,height:6,borderRadius:"50%",background:isActive?specialColors.dot:(specialColors.dot+"60"),marginRight:5,verticalAlign:"middle"}}/>}{t(tab.l)}</button>);
@@ -2843,7 +2842,14 @@ function DashboardInner() {
 
       {program==="amzl" && (
         <div style={{padding:isMobile?"16px":"24px 32px"}}>
-          <ConsoleTab profile={auth.profile} stations={consoleStations} station={consoleStation} setStation={setConsoleStation} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} isMobile={isMobile} />
+          {/* modo híbrido: la puerta Supabase se muestra aquí dentro (la contraseña compartida sigue protegiendo el resto) */}
+          {AUTH_MODE === "console" ? (
+            <AuthGate inline>
+              <ConsoleTab profile={auth.profile} stations={consoleStations} station={consoleStation} setStation={setConsoleStation} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} isMobile={isMobile} />
+            </AuthGate>
+          ) : (
+            <ConsoleTab profile={auth.profile} stations={consoleStations} station={consoleStation} setStation={setConsoleStation} rangeFrom={rangeFrom} rangeTo={rangeTo} lang={lang} isMobile={isMobile} />
+          )}
         </div>
       )}
       <div style={{padding:isMobile?"16px":"24px 32px",display:program==="amzl"?"none":undefined}}>
@@ -3735,9 +3741,6 @@ function DashboardInner() {
         })()}
 
         {/* ── PRODUCTIVITY: STOPS PER ROUTE ── */}
-        {selectedView==="hours"&&(
-          <HoursTab daily={DAILY} lang={lang} isMobile={isMobile} />
-        )}
         {selectedView==="productivity"&&(<>
           <div data-kpi="prod-summary" style={{fontSize:10,color:"#374151",fontFamily:"Arial, Helvetica, sans-serif",marginBottom:12,lineHeight:1.6}}>
             <b>{t("prodRange")}</b> {rangeLabel} / {yearLabel} ({periodsInRange.length} {t("periods")}) · <b>{t("prodPlotted")}</b> <span data-kpi="prod-plotted">{sprWeekly.length}</span> {t("weeksN")}{sprWeekly.length?` (${spanLabel(sprWeekly.map(r=>({year:r.year,n:weekNum(r.week)})))})`:""} · <b>{t("prodContributors")}</b> {prodDepots.join(", ")||"—"}{prodNoObs.length?<span style={{color:"#b45309"}}> · {t("prodNoObs")}: {prodNoObs.join(", ")}</span>:null}
@@ -3806,5 +3809,9 @@ function DashboardInner() {
 // ─── EXPORT: dashboard protegido por contraseña ─────────────────────
 export default function Dashboard() {
   // Con Supabase configurado (VITE_SUPABASE_URL/ANON_KEY) la puerta es Supabase Auth para TODO el dashboard; si no, la contraseña compartida.
-  return SUPABASE_ENABLED ? <AuthGate><DashboardInner /></AuthGate> : <PasswordGate><DashboardInner /></PasswordGate>;
+  if (!SUPABASE_ENABLED) return <PasswordGate><DashboardInner /></PasswordGate>;
+  // "all": todo el dashboard tras Supabase Auth · "console": contraseña compartida fuera + Supabase Auth dentro del programa DIT8
+  return AUTH_MODE === "console"
+    ? <PasswordGate><AuthProvider><DashboardInner /></AuthProvider></PasswordGate>
+    : <AuthProvider><AuthGate><DashboardInner /></AuthGate></AuthProvider>;
 }

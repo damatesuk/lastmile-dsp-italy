@@ -6,6 +6,8 @@ import asyncio, json, sys, time
 from playwright.async_api import async_playwright
 
 URL = "http://127.0.0.1:4174/"
+URL_HYBRID = "http://127.0.0.1:4175/"   # build con VITE_AUTH_MODE=console (contraseña compartida fuera, Supabase dentro de DIT8)
+ACCESS_H = "63df2a885c27d1749e8324d90a387f54903af9da8dd3766e1f8cdfc7b8cec98c"
 SB = "https://example.supabase.co"
 PGRST = "http://127.0.0.1:3001"
 REF = "example"
@@ -217,6 +219,30 @@ async def main():
         await pg.click("[data-kpi=sign-out]"); await pg.wait_for_timeout(1500)
         check("sign out: back to email gate", await pg.locator("input[type=email]").count() == 1)
         check("no page errors", not errors, "; ".join(errors)[:300])
+
+        # ── modo híbrido (VITE_AUTH_MODE=console): contraseña compartida fuera, puerta Supabase sólo dentro del programa DIT8 ──
+        pg2 = await ctx.new_page(); errors2 = []; pg2.on("pageerror", lambda e: errors2.append(str(e)))
+        await pg2.goto(URL_HYBRID); await pg2.wait_for_timeout(1200)
+        check("hybrid: shared-password gate first (no e-mail form)", await pg2.locator("input[type=password]").count() == 1 and await pg2.locator("input[type=email]").count() == 0)
+        await pg2.evaluate(f'localStorage.clear(); localStorage.setItem("dsp_it_access", JSON.stringify({{h:"{ACCESS_H}",exp:{10**13}}}))'); await pg2.reload(); await pg2.wait_for_timeout(2000)
+        check("hybrid: Lighthouse dashboard opens with the password access only", await pg2.locator("[data-kpi=program]").count() == 1 and await pg2.locator("input[type=email]").count() == 0)
+        check("hybrid: no Supabase sign-out without a session", await pg2.locator("[data-kpi=sign-out]").count() == 0)
+        await pg2.select_option("[data-kpi=program]", "amzl"); await pg2.wait_for_timeout(1200)
+        check("hybrid: DIT8 programme shows the inline Supabase sign-in", await pg2.locator("[data-kpi=console-gate] input[type=email]").count() == 1 and await pg2.locator("[data-view=console]").count() == 0)
+        check("hybrid: header still rendered around the inline gate", await pg2.locator("[data-kpi=header-range]").count() == 1)
+        await pg2.screenshot(path="/home/claude/dit8/shots/hybrid_console_gate.png", full_page=True); OUT["shots"].append("hybrid_console_gate.png")
+        await session_for(pg2, "viewer"); await pg2.reload(); await pg2.wait_for_timeout(2500)
+        await pg2.select_option("[data-kpi=program]", "amzl"); await pg2.wait_for_timeout(2500)
+        subs2 = await pg2.locator("[data-sub]").all_inner_texts()
+        check("hybrid: with a viewer session DIT8 renders (viewer sub-tabs)", subs2 == ["Overview (Amazon)", "Quality (Amazon)", "Delivery (Amazon)", "Station"], str(subs2))
+        check("hybrid: sign-out shows the Supabase role", "viewer" in (await pg2.inner_text("[data-kpi=sign-out]")))
+        await pg2.select_option("[data-kpi=program]", "ssd"); await pg2.wait_for_timeout(800)
+        check("hybrid: back to SSD tabs", await pg2.locator("[data-view=console]").count() == 0)
+        await pg2.select_option("[data-kpi=program]", "amzl"); await pg2.wait_for_timeout(800)
+        await pg2.click("[data-kpi=sign-out]"); await pg2.wait_for_timeout(1500)
+        check("hybrid: Supabase sign-out returns to the inline gate, password access kept", await pg2.locator("[data-kpi=console-gate] input[type=email]").count() == 1 and await pg2.locator("input[type=password]").count() == 0)
+        await pg2.screenshot(path="/home/claude/dit8/shots/hybrid_console_viewer.png", full_page=True); OUT["shots"].append("hybrid_console_viewer.png")
+        check("hybrid: no page errors", not errors2, "; ".join(errors2)[:300])
         await br.close()
     n = len(OUT["checks"]); f = sum(1 for c in OUT["checks"] if not c["ok"])
     print(f"\n{n} checks, {f} failures")
