@@ -107,8 +107,53 @@ class ConsoleSession:
         return isinstance(data, list)
 
     def require_login(self):
-        if not self.is_logged_in():
-            raise NeedsLogin("sesión caducada: ejecute `dspc login`")
+        """Sesión válida o NeedsLogin. Antes de rendirse intenta renovarla sin intervención (23–24/12/2026: el state.json exportado la
+        noche anterior daba CADUCADA a las 08:15 — el session-token caduca, pero las cookies largas de Amazon permiten renovarlo al
+        cargar la consola, y el perfil persistente del login interactivo suele conservar una sesión más larga que el state.json)."""
+        if self.is_logged_in():
+            return
+        if self._refresh_by_navigation():
+            log.info("sesión renovada cargando la consola (state.json)")
+            return
+        if not self._persistent and self.s.profile_dir.exists() and self._switch_to_profile():
+            log.info("sesión recuperada del perfil persistente %s → state.json renovado", self.s.profile_dir)
+            return
+        raise NeedsLogin("sesión caducada: ejecute `dspc login`")
+
+    def _refresh_by_navigation(self):
+        """Carga la consola en el contexto actual: con cookies largas vigentes Amazon emite un session-token nuevo sin pedir login."""
+        try:
+            self.page.goto(f"{BASE_URL}/dspconsolev2", wait_until="domcontentloaded", timeout=min(self.s.timeout_ms, 45000))
+            self.page.wait_for_timeout(4000)
+        except Exception as e:  # noqa: BLE001
+            log.debug("refresh goto: %s", e)
+            return False
+        if _looks_like_login(self.page.url):
+            return False
+        ok = self.is_logged_in()
+        if ok:
+            self.save_state()
+        return ok
+
+    def _switch_to_profile(self):
+        """Cierra el contexto efímero (state.json) y abre el perfil persistente en headless; si allí la sesión sigue viva, la exporta."""
+        try:
+            self.ctx.close()
+            if getattr(self, "_browser", None):
+                self._browser.close()
+                self._browser = None
+            opts = dict(viewport={"width": 1400, "height": 900}, locale="it-IT", timezone_id="Europe/Rome", accept_downloads=True)
+            self.ctx = self._pw.chromium.launch_persistent_context(str(self.s.profile_dir), headless=True, args=["--disable-blink-features=AutomationControlled"], **opts)
+            self.ctx.set_default_timeout(self.s.timeout_ms)
+            self._persistent = True
+            self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
+        except Exception as e:  # noqa: BLE001
+            log.warning("perfil persistente no disponible: %s", e)
+            return False
+        if self.is_logged_in() or self._refresh_by_navigation():
+            self.save_state()
+            return True
+        return False
 
     # ── API ──
     def get(self, path, params=None, retries=3, backoff=2.0, ok_empty=True, expect="json"):

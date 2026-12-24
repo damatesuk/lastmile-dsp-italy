@@ -56,8 +56,14 @@ def cmd_login(settings, args):
 
 
 def cmd_check(settings, args):
+    """Comprueba la sesión headless; si ha caducado intenta renovarla (navegación / perfil persistente) antes de pedir `dspc login`."""
+    ok = False
     with ConsoleSession(settings) as s:
-        ok = s.is_logged_in()
+        try:
+            s.require_login()
+            ok = True
+        except NeedsLogin:
+            ok = False
     print("sesión:", "OK" if ok else "CADUCADA — ejecute `dspc login`")
     return 0 if ok else 2
 
