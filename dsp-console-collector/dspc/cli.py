@@ -53,6 +53,12 @@ def cmd_login(settings, args):
         print("Inicie sesión en la ventana del navegador (correo, contraseña y MFA). No cierre la ventana; el proceso espera hasta", args.wait, "minutos.")
         s.interactive_login(wait_minutes=args.wait)
     print("OK: sesión guardada. Ejecute `dspc check` para verificarla en modo headless.")
+    if getattr(args, "sync", False):
+        # tras iniciar sesión, sincronizar de inmediato (la sesión del portal caduca en horas: aprovecharla mientras está viva)
+        for st in settings.monitored_stations:
+            print(f"── sync {st} ──")
+            a = argparse.Namespace(station=st, weeks=args.weeks, sources=None, dry_run=False)
+            cmd_sync(settings, a)
 
 
 def cmd_check(settings, args):
@@ -442,7 +448,7 @@ def main(argv=None):
     ap.add_argument("--env", help="ruta del .env (por defecto dsp-console-collector/.env)")
     ap.add_argument("-v", "--verbose", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("login"); p.add_argument("--wait", type=int, default=10)
+    p = sub.add_parser("login"); p.add_argument("--sync", action="store_true", help="tras el login, sincronizar las estaciones monitorizadas"); p.add_argument("--weeks", type=int, default=3); p.add_argument("--wait", type=int, default=10)
     sub.add_parser("check")
     p = sub.add_parser("discover"); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("backfill"); p.add_argument("--station", required=True); p.add_argument("--from", dest="frm", required=True); p.add_argument("--to", required=True)

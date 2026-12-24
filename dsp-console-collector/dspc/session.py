@@ -82,6 +82,7 @@ class ConsoleSession:
     def interactive_login(self, wait_minutes=10):
         """Abre la consola en una ventana visible y espera a que el usuario complete login + MFA. Nunca teclea credenciales."""
         self.page.goto(f"{BASE_URL}/dspconsolev2", wait_until="domcontentloaded")
+        self._log_auth_policy()
         deadline = time.time() + wait_minutes * 60
         while time.time() < deadline:
             if self.is_logged_in(probe=True):
@@ -90,6 +91,19 @@ class ConsoleSession:
                 return True
             time.sleep(3)
         raise NeedsLogin("login no completado en el tiempo previsto")
+
+    def _log_auth_policy(self):
+        """Registra la política de re-autenticación que pide el portal (openid.pape.max_auth_age, en segundos) — sin tokens.
+        Si el portal exige max_auth_age (p. ej. 43200 = 12 h), Amazon vuelve a pedir contraseña/MFA pasado ese tiempo aunque las
+        cookies sigan vigentes: ninguna renovación automática puede evitarlo."""
+        try:
+            from urllib.parse import urlparse, parse_qs
+            q = parse_qs(urlparse(self.page.url).query)
+            age = q.get("openid.pape.max_auth_age", [None])[0]
+            if "/ap/signin" in self.page.url:
+                log.info("portal → /ap/signin (max_auth_age=%s s%s)", age, f" ≈ {int(age) / 3600:.1f} h" if age and age.isdigit() else "")
+        except Exception:  # noqa: BLE001
+            pass
 
     def is_logged_in(self, probe=False):
         """Comprueba la sesión con una llamada ligera de la API (sin navegar por la UI)."""
